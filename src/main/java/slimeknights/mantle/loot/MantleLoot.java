@@ -1,13 +1,16 @@
 package slimeknights.mantle.loot;
 
 import com.mojang.serialization.MapCodec;
-import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.world.level.storage.loot.entries.LootPoolEntryType;
-import net.minecraft.world.level.storage.loot.predicates.LootItemConditionType;
+import net.minecraft.world.level.storage.loot.entries.LootPoolEntryContainer;
+import net.minecraft.world.level.storage.loot.functions.LootItemFunction;
+import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.common.loot.IGlobalLootModifier;
+import net.neoforged.neoforge.registries.DeferredHolder;
+import net.neoforged.neoforge.registries.DeferredRegister;
 import net.neoforged.neoforge.registries.NeoForgeRegistries;
 import net.neoforged.neoforge.registries.RegisterEvent;
 import slimeknights.mantle.Mantle;
@@ -25,18 +28,15 @@ import slimeknights.mantle.loot.modifier.condition.ILootModifierCondition;
 import slimeknights.mantle.loot.modifier.condition.InvertedLootModifierCondition;
 import slimeknights.mantle.loot.modifier.condition.OrLootModifierCondition;
 import slimeknights.mantle.recipe.condition.TagEmptyCondition;
-import slimeknights.mantle.registration.deferred.LootConditionDeferredRegister;
-import slimeknights.mantle.registration.deferred.LootEntryDeferredRegister;
-import slimeknights.mantle.registration.deferred.LootFunctionDeferredRegister;
-import slimeknights.mantle.registration.holder.DeferredLootFunction;
+import slimeknights.mantle.recipe.condition.TagFilledCondition;
 
 import java.util.Objects;
 
 /** Handles any loot table registration */
 public class MantleLoot {
-  private static final LootConditionDeferredRegister LOOT_CONDITIONS = new LootConditionDeferredRegister(Mantle.modId);
-  private static final LootFunctionDeferredRegister LOOT_FUNCTIONS = new LootFunctionDeferredRegister(Mantle.modId);
-  private static final LootEntryDeferredRegister LOOT_ENTRIES = new LootEntryDeferredRegister(Mantle.modId);
+  private static final DeferredRegister<MapCodec<? extends LootItemCondition>> LOOT_CONDITIONS = DeferredRegister.create(Registries.LOOT_CONDITION_TYPE, Mantle.modId);
+  private static final DeferredRegister<MapCodec<? extends LootItemFunction>> LOOT_FUNCTIONS = DeferredRegister.create(Registries.LOOT_FUNCTION_TYPE, Mantle.modId);
+  private static final DeferredRegister<MapCodec<? extends LootPoolEntryContainer>> LOOT_ENTRIES = DeferredRegister.create(Registries.LOOT_POOL_ENTRY_TYPE, Mantle.modId);
 
 
   private MantleLoot() {}
@@ -49,22 +49,22 @@ public class MantleLoot {
   }
 
   /** Matches if the passed tag is empty */
-  public static final Holder<LootItemConditionType> TAG_EMPTY = LOOT_CONDITIONS.register("tag_empty", TagEmptyCondition.CODEC);
+  public static final DeferredHolder<MapCodec<? extends LootItemCondition>,MapCodec<TagEmptyCondition<?>>> TAG_EMPTY = LOOT_CONDITIONS.register("tag_empty", () -> TagEmptyCondition.CODEC);
   /** Matches if the passed tag is filled */
-  public static final Holder<LootItemConditionType> TAG_FILLED = LOOT_CONDITIONS.register("tag_filled", TagEmptyCondition.CODEC);
+  public static final DeferredHolder<MapCodec<? extends LootItemCondition>,MapCodec<TagFilledCondition<?>>> TAG_FILLED = LOOT_CONDITIONS.register("tag_filled", () -> TagFilledCondition.CODEC);
   /** Condition to match a block tag and property predicate */
-  public static final Holder<LootItemConditionType> BLOCK_TAG_CONDITION = LOOT_CONDITIONS.register("block_tag", BlockTagLootCondition.CODEC);
+  public static final DeferredHolder<MapCodec<? extends LootItemCondition>,MapCodec<BlockTagLootCondition>> BLOCK_TAG_CONDITION = LOOT_CONDITIONS.register("block_tag", () -> BlockTagLootCondition.CODEC);
   /** Condition for global loot modifiers that ensures a context set is present. Useful to check if we are in a specific context like entity. */
-  public static final Holder<LootItemConditionType> HAS_CONTEXT_SET = LOOT_CONDITIONS.register("has_context_set", HasLootContextSetCondition.CODEC);
+  public static final DeferredHolder<MapCodec<? extends LootItemCondition>,MapCodec<HasLootContextSetCondition>> HAS_CONTEXT_SET = LOOT_CONDITIONS.register("has_context_set", () -> HasLootContextSetCondition.CODEC);
 
   /** Function to add block entity texture to a dropped item */
   @SuppressWarnings("removal")
-  public static final DeferredLootFunction<slimeknights.mantle.loot.function.RetexturedLootFunction> RETEXTURED_FUNCTION = LOOT_FUNCTIONS.register("fill_retextured_block", slimeknights.mantle.loot.function.RetexturedLootFunction.CODEC);
+  public static final DeferredHolder<MapCodec<? extends LootItemFunction>,MapCodec<slimeknights.mantle.loot.function.RetexturedLootFunction>> RETEXTURED_FUNCTION = LOOT_FUNCTIONS.register("fill_retextured_block", () -> slimeknights.mantle.loot.function.RetexturedLootFunction.CODEC);
   /** Function to add a fluid to an item fluid capability */
-  public static final DeferredLootFunction<SetFluidLootFunction> SET_FLUID_FUNCTION = LOOT_FUNCTIONS.register("set_fluid", SetFluidLootFunction.CODEC);
+  public static final DeferredHolder<MapCodec<? extends LootItemFunction>,MapCodec<SetFluidLootFunction>> SET_FLUID_FUNCTION = LOOT_FUNCTIONS.register("set_fluid", () -> SetFluidLootFunction.CODEC);
 
   /** Entry to pull a value from a tag preference */
-  public static final Holder<LootPoolEntryType> TAG_PREFERENCE = LOOT_ENTRIES.register("tag_preference", TagPreferenceLootEntry.CODEC);
+  public static final DeferredHolder<MapCodec<? extends LootPoolEntryContainer>,MapCodec<TagPreferenceLootEntry>> TAG_PREFERENCE = LOOT_ENTRIES.register("tag_preference", () -> TagPreferenceLootEntry.CODEC);
 
   /**
    * Called during serializer registration to register any relevant loot logic

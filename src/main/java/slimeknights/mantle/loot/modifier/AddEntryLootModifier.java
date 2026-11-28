@@ -7,10 +7,12 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
+import net.minecraft.core.Holder;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.storage.loot.LootContext;
 import net.minecraft.world.level.storage.loot.entries.LootPoolEntries;
 import net.minecraft.world.level.storage.loot.entries.LootPoolEntryContainer;
+import net.minecraft.world.level.storage.loot.functions.FunctionUserBuilder;
 import net.minecraft.world.level.storage.loot.functions.LootItemFunction;
 import net.minecraft.world.level.storage.loot.functions.LootItemFunctions;
 import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
@@ -20,31 +22,32 @@ import slimeknights.mantle.loot.modifier.condition.ILootModifierCondition;
 import javax.annotation.Nonnull;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.BiFunction;
+import java.util.Optional;
 import java.util.function.Consumer;
 
 /** Loot modifier to inject an additional loot entry into an existing table */
 public class AddEntryLootModifier extends LootModifier {
-  public static final MapCodec<AddEntryLootModifier> CODEC = RecordCodecBuilder.mapCodec(inst -> codecStart(inst).and(inst.group(
-    ILootModifierCondition.LOADER.codec().listOf().fieldOf("post_conditions").forGetter(m -> m.modifierConditions),
-    LootPoolEntries.CODEC.fieldOf("entry").forGetter(m -> m.entry),
-    LootItemFunctions.ROOT_CODEC.listOf().optionalFieldOf("functions", List.of()).forGetter(m -> m.functions))
-  ).apply(inst, AddEntryLootModifier::new));
+  public static final MapCodec<AddEntryLootModifier> CODEC = RecordCodecBuilder.mapCodec(inst -> codecStart(inst)
+    .and(ILootModifierCondition.LOADER.codec().listOf().fieldOf("post_conditions").forGetter(m -> m.modifierConditions))
+    .and(LootPoolEntries.CODEC.fieldOf("entry").forGetter(m -> m.entry))
+    .and(LootItemFunctions.CODEC.listOf().optionalFieldOf("functions", List.of()).forGetter(m -> m.functions))
+  .apply(inst, AddEntryLootModifier::new));
 
   /** Additional conditions that can consider the previously generated loot */
   private final List<ILootModifierCondition> modifierConditions;
   /** Entry for generating loot */
 	private final LootPoolEntryContainer entry;
   /** Functions to apply to the entry, allows adding functions to parented loot entries such as alternatives */
-	private final List<LootItemFunction> functions;
+	private final List<Holder<LootItemFunction>> functions;
   /** Functions merged into a single function for ease of use */
-	private final BiFunction<ItemStack, LootContext, ItemStack> combinedFunctions;
+	private final Optional<Holder<LootItemFunction>> combinedFunctions;
 
-	protected AddEntryLootModifier(LootItemCondition[] conditionsIn, List<ILootModifierCondition> modifierConditions, LootPoolEntryContainer entry, List<LootItemFunction> functions) {		super(conditionsIn);
+	protected AddEntryLootModifier(Optional<Holder<LootItemCondition>> condition, int priority, List<ILootModifierCondition> modifierConditions, LootPoolEntryContainer entry, List<Holder<LootItemFunction>> functions) {
+		super(condition, priority);
     this.modifierConditions = modifierConditions;
     this.entry = entry;
 		this.functions = functions;
-		this.combinedFunctions = LootItemFunctions.compose(functions);
+		this.combinedFunctions = FunctionUserBuilder.buildFunction(functions);
 	}
 
   /** Creates a builder for this loot modifier */
@@ -84,7 +87,7 @@ public class AddEntryLootModifier extends LootModifier {
   public static class Builder extends AbstractLootModifierBuilder<Builder> {
     private final List<ILootModifierCondition> modifierConditions = new ArrayList<>();
     private final LootPoolEntryContainer entry;
-    private final List<LootItemFunction> functions = new ArrayList<>();
+    private final List<Holder<LootItemFunction>> functions = new ArrayList<>();
 
     /**
      * Adds a loot entry condition to the builder
@@ -98,14 +101,14 @@ public class AddEntryLootModifier extends LootModifier {
      * Adds a loot function to the builder
      */
     public Builder addFunction(LootItemFunction function) {
-      functions.add(function);
+      functions.add(Holder.direct(function));
       return this;
     }
 
     /** Builds the final modifier */
     @CheckReturnValue
     public AddEntryLootModifier build() {
-      return new AddEntryLootModifier(getConditions(), modifierConditions, entry, List.copyOf(functions));
+      return new AddEntryLootModifier(getCondition(), getPriority(), modifierConditions, entry, List.copyOf(functions));
     }
   }
 }

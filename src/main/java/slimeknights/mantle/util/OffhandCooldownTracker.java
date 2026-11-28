@@ -6,9 +6,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.neoforge.attachment.IAttachmentHolder;
-import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.Nullable;
-import slimeknights.mantle.network.packet.SwingArmPacket;
 import slimeknights.mantle.registration.MantleData;
 
 /**
@@ -113,18 +111,7 @@ public class OffhandCooldownTracker {
 
   /** Swings the entities hand without resetting cooldown */
   public static void swingHand(LivingEntity entity, InteractionHand hand, boolean updateSelf) {
-    if (!entity.swinging || entity.swingTime >= entity.getCurrentSwingDuration() / 2 || entity.swingTime < 0) {
-      entity.swingTime = -1;
-      entity.swinging = true;
-      entity.swingingArm = hand;
-      if (!entity.level().isClientSide) {
-        SwingArmPacket packet = new SwingArmPacket(entity, hand);
-        if (updateSelf) {
-          PacketDistributor.sendToPlayersTrackingEntityAndSelf(entity, packet);
-        } else {
-          PacketDistributor.sendToPlayersTrackingEntity(entity, packet);
-        }
-      }
-    }
+    // vanilla swinging no longer resets the attack cooldown, so its safe to use directly. On the server it also handles syncing to clients.
+    entity.swing(hand, entity.getItemInHand(hand).getAttackAnimation(), updateSelf);
   }
 }

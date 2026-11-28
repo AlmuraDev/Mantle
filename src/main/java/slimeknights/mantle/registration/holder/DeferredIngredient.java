@@ -1,7 +1,7 @@
 package slimeknights.mantle.registration.holder;
 
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.common.crafting.ICustomIngredient;
 import net.neoforged.neoforge.common.crafting.IngredientType;
 import net.neoforged.neoforge.registries.DeferredHolder;
@@ -14,7 +14,7 @@ public class DeferredIngredient<T extends ICustomIngredient> extends DeferredHol
   }
 
   /** Creates a new instance for the given resource location */
-  public static <T extends ICustomIngredient> DeferredIngredient<T> createType(ResourceLocation key) {
+  public static <T extends ICustomIngredient> DeferredIngredient<T> createType(Identifier key) {
     return createType(ResourceKey.create(NeoForgeRegistries.Keys.INGREDIENT_TYPES, key));
   }
 

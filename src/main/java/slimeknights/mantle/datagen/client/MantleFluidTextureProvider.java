@@ -1,6 +1,5 @@
 package slimeknights.mantle.datagen.client;
 
-import com.mojang.blaze3d.shaders.FogShape;
 import net.minecraft.data.PackOutput;
 import org.jetbrains.annotations.ApiStatus.Internal;
 import slimeknights.mantle.Mantle;
@@ -32,7 +31,7 @@ public class MantleFluidTextureProvider extends AbstractFluidTextureProvider {
     return texture(fluid)
       .root(Mantle.getResource("fluid/stew_"))
       .still().flowing().camera()
-      .fog(FogShape.SPHERE, 0.25f, 2);
+      .fog(0.25f, 2);
   }
 
   @Override
@@ -40,7 +39,7 @@ public class MantleFluidTextureProvider extends AbstractFluidTextureProvider {
     root(MantleFluids.potion).color(0xff385dc6);
     root(MantleFluids.powderSnow);
     // give water-like fog
-    flowing(MantleFluids.honey).fog(FogShape.SPHERE, -8, 24);
+    flowing(MantleFluids.honey).fog(-8, 24);
     tintedStew(MantleFluids.beetrootSoup).color(0xFF84160D);
     tintedStew(MantleFluids.mushroomStew).color(0xFFCD8C6F);
     tintedStew(MantleFluids.rabbitStew).color(0xFF984A2C);

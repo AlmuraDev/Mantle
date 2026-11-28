@@ -2,14 +2,13 @@ package slimeknights.mantle.fluid.texture;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonSyntaxException;
-import com.mojang.blaze3d.shaders.FogShape;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import lombok.Setter;
 import lombok.experimental.Accessors;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.GsonHelper;
 import slimeknights.mantle.client.model.TextureColorHelper;
 import slimeknights.mantle.data.loadable.common.ColorLoadable;
@@ -24,14 +23,20 @@ import java.util.Objects;
 @Data
 @AllArgsConstructor(access = AccessLevel.PROTECTED)
 public final class FluidTexture {
+  /**
+   * Fog shapes supported in the JSON. Vanilla removed fog shapes, so this is kept just to keep the JSON format stable.
+   * TODO 26.3: vanilla fog no longer has shapes, so the shape is currently ignored when rendering. Only the fog start and end are used.
+   */
+  public enum FogShape { SPHERE, CYLINDER }
+
   private static final EnumLoadable<FogShape> FOG_SHAPE_LOADABLE = new EnumLoadable<>(FogShape.class);
 
-  private final ResourceLocation still;
-  private final ResourceLocation flowing;
+  private final Identifier still;
+  private final Identifier flowing;
   @Nullable
-  private final ResourceLocation overlay;
+  private final Identifier overlay;
   @Nullable
-  private final ResourceLocation camera;
+  private final Identifier camera;
   private final float cameraOpacity;
   private final int color;
   // fog
@@ -87,10 +92,10 @@ public final class FluidTexture {
 
   /** Deserializes this from JSON */
   public static FluidTexture deserialize(JsonObject json) {
-    ResourceLocation still = JsonHelper.getResourceLocation(json, "still");
-    ResourceLocation flowing = JsonHelper.getResourceLocation(json, "flowing");
-    ResourceLocation overlay = JsonHelper.getResourceLocation(json, "overlay", null);
-    ResourceLocation camera = null;
+    Identifier still = JsonHelper.getResourceLocation(json, "still");
+    Identifier flowing = JsonHelper.getResourceLocation(json, "flowing");
+    Identifier overlay = JsonHelper.getResourceLocation(json, "overlay", null);
+    Identifier camera = null;
     float cameraOpacity = 0;
     if (json.has("camera")) {
       camera = JsonHelper.wrap(JsonHelper.getResourceLocation(json, "camera"), "textures/", ".png");
@@ -129,15 +134,15 @@ public final class FluidTexture {
   @RequiredArgsConstructor
   public static class Builder {
     /** Base fluid ID */
-    private final ResourceLocation fluid;
+    private final Identifier fluid;
     /** Base texture path, make sure to include the trailing "_" or "/" */
-    private ResourceLocation root;
-    private ResourceLocation still;
-    private ResourceLocation flowing;
+    private Identifier root;
+    private Identifier still;
+    private Identifier flowing;
     @Nullable
-    private ResourceLocation overlay = null;
+    private Identifier overlay = null;
     @Nullable
-    private ResourceLocation camera = null;
+    private Identifier camera = null;
     private float cameraOpacity = 0.1f;
     private int color = -1;
     private int fogColor = -1;
@@ -202,6 +207,11 @@ public final class FluidTexture {
       return fogShape(shape).fogStart(start).fogEnd(end);
     }
 
+    /** Sets fog start and end, 26.3 no longer uses the fog shape */
+    public Builder fog(float start, float end) {
+      return fogStart(start).fogEnd(end);
+    }
+
     /**
      * Builds the fluid texture instance
      */
@@ -217,14 +227,14 @@ public final class FluidTexture {
     /**
      * Gets the still texture for the builder
      */
-    public ResourceLocation getStill() {
+    public Identifier getStill() {
       return Objects.requireNonNull(still, "Still must be set");
     }
 
     /**
      * Gets the flowing texture for the builder
      */
-    public ResourceLocation getFlowing() {
+    public Identifier getFlowing() {
       return Objects.requireNonNull(flowing, "Flowing must be set");
     }
 
@@ -232,7 +242,7 @@ public final class FluidTexture {
      * Gets the camera texture for the builder
      */
     @Nullable
-    public ResourceLocation getCamera() {
+    public Identifier getCamera() {
       return camera;
     }
 
@@ -240,7 +250,7 @@ public final class FluidTexture {
      * Gets the overlay texture for the builder
      */
     @Nullable
-    public ResourceLocation getOverlay() {
+    public Identifier getOverlay() {
       return overlay;
     }
   }

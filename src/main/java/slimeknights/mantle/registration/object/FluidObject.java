@@ -4,7 +4,7 @@ import lombok.Getter;
 import lombok.experimental.Accessors;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderSet;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
@@ -30,7 +30,7 @@ import java.util.function.Supplier;
 public class FluidObject<F extends Fluid> extends HolderWrapper<Fluid, F> implements ItemLike, IdAwareObject {
   /** Fluid name, used for tag creation */
   @Getter @Accessors(fluent = true)
-  protected final ResourceLocation id;
+  protected final Identifier id;
 
   /** Tag in the forge namespace, crafting equivalence */
   @Getter @Nullable
@@ -38,7 +38,7 @@ public class FluidObject<F extends Fluid> extends HolderWrapper<Fluid, F> implem
   private final Supplier<? extends FluidType> type;
 
   /** Main constructor */
-  public FluidObject(ResourceLocation id, @Nullable String tagName, Supplier<? extends FluidType> type, Holder<Fluid> still) {
+  public FluidObject(Identifier id, @Nullable String tagName, Supplier<? extends FluidType> type, Holder<Fluid> still) {
     super(still);
     this.id = id;
     this.commonTag = tagName == null ? null : FluidTags.create(Mantle.commonResource(tagName));
@@ -88,9 +88,9 @@ public class FluidObject<F extends Fluid> extends HolderWrapper<Fluid, F> implem
    */
   public FluidIngredient ingredient() {
     if (commonTag != null) {
-      return FluidIngredient.tag(commonTag);
+      return FluidIngredient.of(IngredientHelper.fluidSet(commonTag));
     }
-    return FluidIngredient.single(get());
+    return FluidIngredient.of(get());
   }
 
   /**

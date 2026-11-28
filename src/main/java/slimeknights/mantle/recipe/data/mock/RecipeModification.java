@@ -6,7 +6,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import com.mojang.serialization.Codec;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.GsonHelper;
 import net.neoforged.neoforge.common.conditions.ICondition;
 import slimeknights.mantle.util.JsonHelper;
@@ -77,7 +77,7 @@ public interface RecipeModification {
   /* Implementations */
 
   /** Overrides the serializer ID. Useful for modded recipes that match the format of a vanilla one, such as Ceramics kiln recipes with {@link slimeknights.mantle.recipe.cooking.CookingRecipeBuilder}. */
-  record SetSerializer(ResourceLocation type) implements RecipeModification {
+  record SetSerializer(Identifier type) implements RecipeModification {
     @Override
     public void apply(JsonObject object, MockRecipe.Serializer serializer) {
       object.addProperty("type", type.toString());

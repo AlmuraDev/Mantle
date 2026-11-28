@@ -1,15 +1,17 @@
 package slimeknights.mantle.item.tooltip;
 
 import net.minecraft.ChatFormatting;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.component.TooltipDisplay;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * Item with automatic mandatory tooltip support.
@@ -31,7 +33,7 @@ public class FixedTooltipItem extends Item {
   }
 
   /** Makes a component for a tooltip from the given ID with the proper styling */
-  public static Component makeComponent(ResourceLocation id) {
+  public static Component makeComponent(Identifier id) {
     return makeComponent(Util.makeDescriptionId("item", id) + ".tooltip");
   }
 
@@ -46,18 +48,18 @@ public class FixedTooltipItem extends Item {
   }
 
   /** Creates a new item from the given registry ID */
-  public static FixedTooltipItem fromId(ResourceLocation id, Properties properties) {
+  public static FixedTooltipItem fromId(Identifier id, Properties properties) {
     return fromComponents(properties, makeComponent(id));
   }
 
   /** Creates a new item from the given registry ID */
-  public static FixedTooltipItem fromSuffixes(Properties properties, ResourceLocation id, String... suffixes) {
+  public static FixedTooltipItem fromSuffixes(Properties properties, Identifier id, String... suffixes) {
     String root = Util.makeDescriptionId("item", id) + '.';
     return new FixedTooltipItem(Arrays.stream(suffixes).map(suffix -> makeComponent(root + suffix)).toList(), properties);
   }
 
   @Override
-  public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
-    tooltip.addAll(this.tooltip);
+  public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display, Consumer<Component> tooltip, TooltipFlag flag) {
+    this.tooltip.forEach(tooltip);
   }
 }

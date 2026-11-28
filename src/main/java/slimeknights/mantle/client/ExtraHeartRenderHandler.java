@@ -1,12 +1,14 @@
 package slimeknights.mantle.client;
 
-import com.mojang.blaze3d.platform.Window;
-import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.Util;
+import net.minecraft.client.gui.Hud;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
+import net.minecraft.util.profiling.Profiler;
+import net.minecraft.util.profiling.ProfilerFiller;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
@@ -25,7 +27,7 @@ import java.util.Random;
  * Improved heart renderer which renders hearts above 10 as colors and properly renders max health in half hearts.
  */
 public class ExtraHeartRenderHandler {
-  private static final ResourceLocation ICON_HEARTS = Mantle.getResource("textures/gui/extra_hearts.png");
+  private static final Identifier ICON_HEARTS = Mantle.getResource("textures/gui/extra_hearts.png");
   /** Number of heart color variants */
   private static final int HEART_VARIANTS = 12;
   /** Number of heart color variants */
@@ -75,13 +77,14 @@ public class ExtraHeartRenderHandler {
   /* HUD */
 
   /**
-   * Event listener. Based off {@link net.minecraft.client.gui.Gui#renderHealthLevel(GuiGraphics)}
+   * Event listener. Based off the player health in {@link Hud}
    * @param event  Event instance
    */
   @SubscribeEvent(priority = EventPriority.LOW)
   public void renderHealthbar(RenderGuiLayerEvent.Pre event) {
     HeartRenderer renderer = Config.HEART_RENDERER.get();
-    if (mc.options.hideGui || this.mc.gameMode == null || renderer == HeartRenderer.DISABLE || event.getName() != VanillaGuiLayers.PLAYER_HEALTH || !this.mc.gameMode.canHurtPlayer()) {
+    Hud hud = this.mc.gui.hud;
+    if (hud.isHidden() || this.mc.gameMode == null || renderer == HeartRenderer.DISABLE || !VanillaGuiLayers.PLAYER_HEALTH.equals(event.getName()) || !this.mc.gameMode.canHurtPlayer()) {
       return;
     }
     // ensure its visible
@@ -89,15 +92,16 @@ public class ExtraHeartRenderHandler {
       return;
     }
     
-    this.mc.getProfiler().push("health");
+    ProfilerFiller profiler = Profiler.get();
+    profiler.push("health");
 
-    // based on the top of Gui#renderHealthLevel
-    int tickCount = this.mc.gui.getGuiTicks();
+    // based on the top of Hud#extractPlayerHealth
+    int tickCount = hud.getGuiTicks();
     int health = Mth.ceil(player.getHealth());
     boolean highlight = this.healthBlinkTime > tickCount && (this.healthBlinkTime - tickCount) / 3L % 2L == 1L;
 
     long systemTime = Util.getMillis();
-    if (player.invulnerableTime > 0) {
+    if (player.damageCooldownTime > 0) {
       if (health < this.lastHealth) {
         this.lastHealthTime = systemTime;
         this.healthBlinkTime = tickCount + 20;
@@ -116,9 +120,9 @@ public class ExtraHeartRenderHandler {
     this.rand.setSeed(tickCount * 312871L);
 
     // setup window size
-    Window window = this.mc.getWindow();
-    int left = window.getGuiScaledWidth() / 2 - 91;
-    int top = window.getGuiScaledHeight() - mc.gui.leftHeight;
+    GuiGraphicsExtractor graphics = event.getGuiGraphics();
+    int left = graphics.guiWidth() / 2 - 91;
+    int top = graphics.guiHeight() - hud.leftHeight;
 
     // grab max health as the max of it or the health we will display
     // cap it to 20, as this just determines heart count
@@ -171,8 +175,6 @@ public class ExtraHeartRenderHandler {
     boolean compactAbsorption = showHearts < 10 && absorb <= 2 * (10 - showHearts);
 
     // time to draw heart backgrounds
-    GuiGraphics graphics = event.getGuiGraphics();
-
     // render max health backgrounds
     int absorptionOffset = ROW_HEIGHT;
     setOffsets(0, showHearts, wiggle, regen);
@@ -218,14 +220,13 @@ public class ExtraHeartRenderHandler {
     }
 
     // prepare the GUI for the event
-    mc.gui.leftHeight += ROW_HEIGHT;
+    hud.leftHeight += ROW_HEIGHT;
     if (!compactAbsorption && absorb > 0) {
-      mc.gui.leftHeight += absorptionOffset;
+      hud.leftHeight += absorptionOffset;
     }
 
     event.setCanceled(true);
-    RenderSystem.disableBlend();
-    this.mc.getProfiler().pop();
+    profiler.pop();
     //noinspection UnstableApiUsage  I do what I want (more accurately, we override the renderer but want to let others still respond in post)
     NeoForge.EVENT_BUS.post(new RenderGuiLayerEvent.Post(graphics, event.getPartialTick(), event.getName(), event.getLayer()));
   }
@@ -245,7 +246,7 @@ public class ExtraHeartRenderHandler {
    * @param count        Number to render
    * @param indexOffset  Heart to raise for regen
    */
-  private void renderHearts(GuiGraphics graphics, int x, int y, int heartOffset, int count, int indexOffset) {
+  private void renderHearts(GuiGraphicsExtractor graphics, int x, int y, int heartOffset, int count, int indexOffset) {
     int heartsTopColor = (count % 20) / 2;
     int heartIndex = count / 20;
     // if we have 1 full non-vanilla row, render the right side hearts
@@ -266,7 +267,7 @@ public class ExtraHeartRenderHandler {
    * @param current     Current to render
    * @param last        Number previous tick
    */
-  private void renderHeartsWithDamage(GuiGraphics graphics, int x, int y, int heartOffset, int current, int last) {
+  private void renderHeartsWithDamage(GuiGraphicsExtractor graphics, int x, int y, int heartOffset, int current, int last) {
     int currentTopRow = current % 20;
     int currentRight = currentTopRow / 2;
     int lastTopRow = last % 20;
@@ -326,14 +327,14 @@ public class ExtraHeartRenderHandler {
    * @param end         Above the last heart to renderer
    * @param half        If true, renders an extra half heart
    */
-  private void renderHeartRow(GuiGraphics graphics, int x, int y, int indexOffset, int uOffset, int vOffset, int start, int end, boolean half) {
+  private void renderHeartRow(GuiGraphicsExtractor graphics, int x, int y, int indexOffset, int uOffset, int vOffset, int start, int end, boolean half) {
     // draw full hearts
     for (int i = start; i < end; i += 1) {
-      graphics.blit(ICON_HEARTS, x + HEART_OFFSET * i, y + offsets[i + indexOffset], uOffset, vOffset, HEART_SIZE, HEART_SIZE);
+      graphics.blit(RenderPipelines.GUI_TEXTURED, ICON_HEARTS, x + HEART_OFFSET * i, y + offsets[i + indexOffset], uOffset, vOffset, HEART_SIZE, HEART_SIZE, 256, 256);
     }
     // draw half heart
     if (half) {
-      graphics.blit(ICON_HEARTS, x + HEART_OFFSET * end, y + offsets[end + indexOffset], uOffset + HEART_SIZE, vOffset, HEART_SIZE, HEART_SIZE);
+      graphics.blit(RenderPipelines.GUI_TEXTURED, ICON_HEARTS, x + HEART_OFFSET * end, y + offsets[end + indexOffset], uOffset + HEART_SIZE, vOffset, HEART_SIZE, HEART_SIZE, 256, 256);
     }
   }
 

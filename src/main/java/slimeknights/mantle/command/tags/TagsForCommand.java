@@ -15,7 +15,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -45,8 +45,9 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler;
-import net.neoforged.neoforge.fluids.capability.IFluidHandlerItem;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
+import net.neoforged.neoforge.transfer.fluid.FluidUtil;
 import slimeknights.mantle.command.MantleCommand;
 import slimeknights.mantle.command.argument.RegistryTagSource;
 import slimeknights.mantle.command.argument.TagSource;
@@ -121,7 +122,7 @@ public class TagsForCommand {
    * @param <T>         Collection type
    * @return  Number of tags printed
    */
-  private static <T> int printOwningTags(CommandContext<CommandSourceStack> context, TagSource<T> registry, T value, @Nullable ResourceLocation key) {
+  private static <T> int printOwningTags(CommandContext<CommandSourceStack> context, TagSource<T> registry, T value, @Nullable Identifier key) {
     return printOwningTags(context, registry.key(), registry.tagsFor(value), key);
   }
 
@@ -135,7 +136,7 @@ public class TagsForCommand {
    */
   @SuppressWarnings("SameParameterValue")  // we might want to use it later
   private static <T> int printOwningTags(CommandContext<CommandSourceStack> context, ResourceKey<? extends Registry<T>> registry, Holder<T> holder) {
-    return printOwningTags(context, registry, holder.tags(), holder.unwrapKey().map(ResourceKey::location).orElse(null));
+    return printOwningTags(context, registry, holder.tags(), holder.unwrapKey().map(ResourceKey::identifier).orElse(null));
   }
 
   /**
@@ -146,14 +147,14 @@ public class TagsForCommand {
    * @param key         Registry key of the object
    * @return  Number of tags printed
    */
-  private static int printOwningTags(CommandContext<CommandSourceStack> context, ResourceKey<? extends Registry<?>> registry, Stream<? extends TagKey<?>> tagStream, @Nullable ResourceLocation key) {
-    MutableComponent output = Component.translatableEscape("command.mantle.tags_for.success", registry.location(), key);
-    List<ResourceLocation> tags = tagStream.map(TagKey::location).toList();
+  private static int printOwningTags(CommandContext<CommandSourceStack> context, ResourceKey<? extends Registry<?>> registry, Stream<? extends TagKey<?>> tagStream, @Nullable Identifier key) {
+    MutableComponent output = Component.translatableEscape("command.mantle.tags_for.success", registry.identifier(), key);
+    List<Identifier> tags = tagStream.map(TagKey::location).toList();
     if (tags.isEmpty()) {
       output.append("\n* ").append(NO_TAGS);
     } else {
       tags.stream()
-        .sorted(ResourceLocation::compareNamespaced)
+        .sorted(Identifier::compareNamespaced)
         .forEach(tag -> output.append("\n* " + tag));
     }
     context.getSource().sendSuccess(() -> output, true);
@@ -170,11 +171,11 @@ public class TagsForCommand {
 
   /** Runs the registry ID subcommand making generics happy */
   private static <T> int runForIdGeneric(CommandContext<CommandSourceStack> context, TagSource<T> registry) throws CommandSyntaxException {
-    ResourceLocation name = context.getArgument("name", ResourceLocation.class);
+    Identifier name = context.getArgument("name", Identifier.class);
     // first, fetch value
     T value = registry.getValue(name);
     if (value == null) {
-      throw VALUE_NOT_FOUND.create(registry.key().location(), name);
+      throw VALUE_NOT_FOUND.create(registry.key().identifier(), name);
     }
     return printOwningTags(context, registry, value, name);
   }
@@ -204,13 +205,10 @@ public class TagsForCommand {
   private static int heldFluid(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
     CommandSourceStack source = context.getSource();
     ItemStack stack = source.getPlayerOrException().getMainHandItem();
-    IFluidHandlerItem handler = stack.getCapability(Capabilities.FluidHandler.ITEM);
-    if (handler != null && handler.getTanks() > 0) {
-      FluidStack fluidStack = handler.getFluidInTank(0);
-      if (!fluidStack.isEmpty()) {
-        Fluid fluid = fluidStack.getFluid();
-        return printOwningTags(context, BuiltInRegistries.FLUID, fluid);
-      }
+    FluidStack fluidStack = FluidUtil.getFirstStackContained(stack);
+    if (!fluidStack.isEmpty()) {
+      Fluid fluid = fluidStack.getFluid();
+      return printOwningTags(context, BuiltInRegistries.FLUID, fluid);
     }
     source.sendSuccess(() -> NO_HELD_FLUID, true);
     return 0;
@@ -297,9 +295,9 @@ public class TagsForCommand {
         return printOwningTags(context, BuiltInRegistries.FLUID, fluid.getType());
       }
       // next try fluid capability
-      IFluidHandler fluidHandler = level.getCapability(Capabilities.FluidHandler.BLOCK, pos, blockTrace.getDirection());
-      if (fluidHandler != null && fluidHandler.getTanks() > 0) {
-        FluidStack fluidStack = fluidHandler.getFluidInTank(0);
+      ResourceHandler<FluidResource> fluidHandler = level.getCapability(Capabilities.Fluid.BLOCK, pos, blockTrace.getDirection());
+      if (fluidHandler != null && fluidHandler.size() > 0) {
+        FluidStack fluidStack = FluidUtil.getStack(fluidHandler, 0);
         if (!fluidStack.isEmpty()) {
           return printOwningTags(context, BuiltInRegistries.FLUID, fluidStack.getFluid());
         }
@@ -348,7 +346,7 @@ public class TagsForCommand {
     double range = Objects.requireNonNull(player.getAttribute(Attributes.ENTITY_INTERACTION_RANGE)).getValue();
     Vec3 direction = start.add(look.x * range, look.y * range, look.z * range);
     AABB bb = player.getBoundingBox().expandTowards(look.x * range, look.y * range, look.z * range).expandTowards(1, 1, 1);
-    EntityHitResult entityTrace = ProjectileUtil.getEntityHitResult(source.getLevel(), player, start, direction, bb, e -> true);
+    EntityHitResult entityTrace = ProjectileUtil.getEntityHitResult(player, start, direction, bb, e -> true, range * range);
     if (entityTrace != null) {
       EntityType<?> target = entityTrace.getEntity().getType();
       return printOwningTags(context, BuiltInRegistries.ENTITY_TYPE, target);

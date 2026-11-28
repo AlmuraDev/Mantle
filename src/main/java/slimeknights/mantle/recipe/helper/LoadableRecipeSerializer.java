@@ -1,12 +1,7 @@
 package slimeknights.mantle.recipe.helper;
 
-import com.mojang.serialization.MapCodec;
-import lombok.Getter;
-import lombok.experimental.Accessors;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.item.crafting.RecipeType;
@@ -22,37 +17,40 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
- * Recipe serializer instance using loadables. Use {@link ContextKey#ID} to get the recipe ID.
+ * Builds recipe serializer instances using loadables. Use {@link ContextKey#ID} to get the recipe ID.
+ * As {@link RecipeSerializer} is now a record, this class is the context provider for the serializer rather than the serializer itself.
  * @param <T>  Recipe type
  */
-@Getter
-@Accessors(fluent = true)
-public class LoadableRecipeSerializer<T extends Recipe<?>> implements RecipeSerializer<T>, Consumer<TypedMapBuilder> {
+public class LoadableRecipeSerializer<T extends Recipe<?>> implements Consumer<TypedMapBuilder> {
   /** Context key to use if you want the recipe serializer passed into your recipe */
   public static final ContextKey<RecipeSerializer<?>> SERIALIZER = new ContextKey<>("serializer");
   /** Context key to use if you want the recipe type passed into your recipe, requires {@link #of(RecordLoadable, Supplier)} for your serializer. */
   public static final ContextKey<RecipeType<?>> TYPE = new ContextKey<>("type");
   /** Field for a group key in a recipe (common requirement) */
-  public static final LoadableField<String,Recipe<?>> RECIPE_GROUP = StringLoadable.DEFAULT.defaultField("group", "", Recipe::getGroup);
+  public static final LoadableField<String,Recipe<?>> RECIPE_GROUP = StringLoadable.DEFAULT.defaultField("group", "", Recipe::group);
 
-  private final MapCodec<T> codec;
-  private final StreamCodec<RegistryFriendlyByteBuf,T> streamCodec;
+  /** Serializer instance using this context */
+  private final RecipeSerializer<T> serializer;
 
   protected LoadableRecipeSerializer(RecordLoadable<T> loadable) {
-    this.codec = new LoadableMapCodec<>(loadable, this);
-    this.streamCodec = new StreamableCodec<>(loadable, this);
+    this.serializer = new RecipeSerializer<>(new LoadableMapCodec<>(loadable, this), new StreamableCodec<>(loadable, this));
+  }
+
+  /** Gets the serializer instance */
+  public RecipeSerializer<T> serializer() {
+    return serializer;
   }
 
   /** Applies the serializer to the context */
   @Override
   public void accept(TypedMapBuilder builder) {
-    builder.put(SERIALIZER, this);
+    builder.put(SERIALIZER, serializer);
     // unfortuantely do not know what recipe we are parsing, but can at least notify which recipe serializer
-    ResourceLocation id = BuiltInRegistries.RECIPE_SERIALIZER.getKey(this);
+    Identifier id = BuiltInRegistries.RECIPE_SERIALIZER.getKey(serializer);
     if (id != null) {
       builder.put(ContextKey.DEBUG, "Recipe of type " + id);
     } else {
-      builder.put(ContextKey.DEBUG, "Recipe of unregistered serializer " + this);
+      builder.put(ContextKey.DEBUG, "Recipe of unregistered serializer " + serializer);
     }
   }
 
@@ -61,12 +59,12 @@ public class LoadableRecipeSerializer<T extends Recipe<?>> implements RecipeSeri
 
   /** Creates a standard serializer from a loadable */
   public static <T extends Recipe<?>> RecipeSerializer<T> of(RecordLoadable<T> loadable) {
-    return new LoadableRecipeSerializer<>(loadable);
+    return new LoadableRecipeSerializer<>(loadable).serializer();
   }
 
   /** Creates a type aware serializer from a loadable */
   public static <T extends R, R extends Recipe<?>> RecipeSerializer<T> of(RecordLoadable<T> loadable, Supplier<? extends RecipeType<R>> type) {
-    return new TypeAware<>(loadable, type);
+    return new TypeAware<>(loadable, type).serializer();
   }
 
   /** Recipe serializer that passes the recipe type to the recipe constructor */

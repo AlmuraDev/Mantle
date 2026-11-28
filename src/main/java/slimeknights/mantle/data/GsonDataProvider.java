@@ -6,7 +6,7 @@ import net.minecraft.data.DataProvider;
 import net.minecraft.data.PackOutput;
 import net.minecraft.data.PackOutput.PathProvider;
 import net.minecraft.data.PackOutput.Target;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import javax.annotation.Nullable;
 import java.util.Comparator;
@@ -33,7 +33,7 @@ public abstract class GsonDataProvider extends GenericDataProvider {
    * @param object     Object to save, will be converted using this provider's GSON instance
    */
   @SuppressWarnings("SameParameterValue")  // API
-  protected CompletableFuture<?> saveGson(CachedOutput output, ResourceLocation location, Object object, @Nullable Comparator<String> keyComparator) {
+  protected CompletableFuture<?> saveGson(CachedOutput output, Identifier location, Object object, @Nullable Comparator<String> keyComparator) {
     return saveJson(output, location, gson.toJsonTree(object), keyComparator);
   }
 
@@ -43,7 +43,7 @@ public abstract class GsonDataProvider extends GenericDataProvider {
    * @param location   Location relative to this data provider's root
    * @param object     Object to save, will be converted using this provider's GSON instance
    */
-  protected CompletableFuture<?> saveGson(CachedOutput output, ResourceLocation location, Object object) {
+  protected CompletableFuture<?> saveGson(CachedOutput output, Identifier location, Object object) {
     return saveGson(output, location, object, DataProvider.KEY_COMPARATOR);
   }
 }

@@ -1,86 +1,90 @@
 package slimeknights.mantle.item;
 
-import lombok.Getter;
-import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStackTemplate;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.capability.IFluidHandlerItem;
+import net.neoforged.neoforge.transfer.ItemAccessResourceHandler;
+import net.neoforged.neoforge.transfer.access.ItemAccess;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 
-import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 
-/** Represents a fluid handler for an item with a constant fluid. */
-public class ConstantFluidHandlerItem implements IFluidHandlerItem {
+/** Represents a fluid handler for an item with a constant fluid. The fluid can only be drained in full, and nothing can be filled. */
+public class ConstantFluidHandlerItem extends ItemAccessResourceHandler<FluidResource> {
   /** Contained fluid */
   private final FluidStack fluid;
-  /** If true, the container is now empty */
-  private boolean empty = false;
-  /** Item stack representing the current state */
-  @Getter
-  @Nonnull
-  protected ItemStack container;
-  /** Empty version of the container */
-  private final ItemStack emptyStack;
+  /** Resource form of the contained fluid */
+  private final FluidResource resource;
+  /** Item that contains the fluid, if the access changes to another item the fluid is gone */
+  private final Item validItem;
+  /** Empty version of the container, or empty if draining consumes the item */
+  private final ItemResource emptyResource;
 
-  public ConstantFluidHandlerItem(FluidStack fluid, ItemStack container, ItemStack emptyStack) {
+  public ConstantFluidHandlerItem(FluidStack fluid, ItemAccess access, ItemResource emptyResource) {
+    super(access, 1);
     this.fluid = fluid;
-    this.container = container;
-    this.emptyStack = emptyStack;
+    this.resource = FluidResource.of(fluid);
+    this.validItem = access.getResource().getItem();
+    this.emptyResource = emptyResource;
   }
 
-  public ConstantFluidHandlerItem(FluidStack fluid, ItemStack container) {
-    this(fluid, container, container.getCraftingRemainingItem());
+  /** Creates a handler using the crafting remainder of the item as the empty container */
+  public ConstantFluidHandlerItem(FluidStack fluid, ItemAccess access) {
+    this(fluid, access, getRemainder(access.getResource()));
+  }
+
+  /** Gets the crafting remainder for the given resource */
+  private static ItemResource getRemainder(ItemResource resource) {
+    if (resource.isEmpty()) {
+      return ItemResource.EMPTY;
+    }
+    ItemStackTemplate remainder = resource.toStack().getCraftingRemainder();
+    return ItemResource.of(remainder);
   }
 
   @Override
-  public int getTanks() {
-    return 1;
+  protected FluidResource getResourceFrom(ItemResource accessResource, int index) {
+    return accessResource.is(validItem) ? resource : FluidResource.EMPTY;
   }
 
   @Override
-  public int getTankCapacity(int tank) {
+  protected int getAmountFrom(ItemResource accessResource, int index) {
+    return accessResource.is(validItem) ? fluid.getAmount() : 0;
+  }
+
+  @Nullable
+  @Override
+  protected ItemResource update(ItemResource accessResource, int index, FluidResource newResource, int newAmount) {
+    // fully drained becomes the empty container, or consumes the item if there is no empty container
+    if (newAmount == 0) {
+      return emptyResource.isEmpty() ? null : emptyResource;
+    }
+    // full is unchanged, partial is not allowed
+    if (newAmount == fluid.getAmount() && newResource.equals(resource)) {
+      return accessResource;
+    }
+    return ItemResource.EMPTY;
+  }
+
+  @Override
+  public boolean isValid(int index, FluidResource resource) {
+    return resource.getFluid() == fluid.getFluid();
+  }
+
+  @Override
+  protected int getCapacity(int index, FluidResource resource) {
     return fluid.getAmount();
   }
 
   @Override
-  public boolean isFluidValid(int tank, @Nonnull FluidStack stack) {
-    return stack.isEmpty() || stack.getFluid() == fluid.getFluid();
-  }
-
-  @Nonnull
-  @Override
-  public FluidStack getFluidInTank(int tank) {
-    return empty ? FluidStack.EMPTY : fluid;
-  }
-
-  @Override
-  public int fill(FluidStack resource, FluidAction action) {
+  public int insert(int index, FluidResource resource, int amount, TransactionContext transaction) {
     return 0;
   }
 
-  @Nonnull
   @Override
-  public FluidStack drain(FluidStack resource, FluidAction action) {
-    // cannot drain if: already drained, requested the wrong type, or requested too little
-    if (empty || resource.getFluid() != fluid.getFluid() || resource.getAmount() < fluid.getAmount()) {
-      return FluidStack.EMPTY;
-    }
-    if (action == FluidAction.EXECUTE) {
-      container = emptyStack;
-      empty = true;
-    }
-    return fluid.copy();
-  }
-
-  @Nonnull
-  @Override
-  public FluidStack drain(int maxDrain, FluidAction action) {
-    // cannot drain if: already drained, requested the wrong type, or requested too little
-    if (empty || maxDrain < fluid.getAmount()) {
-      return FluidStack.EMPTY;
-    }
-    if (action == FluidAction.EXECUTE) {
-      container = emptyStack;
-      empty = true;
-    }
-    return fluid.copy();
+  public int insert(FluidResource resource, int amount, TransactionContext transaction) {
+    return 0;
   }
 }

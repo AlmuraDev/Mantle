@@ -3,7 +3,7 @@ package slimeknights.mantle.fluid.texture;
 import net.minecraft.data.CachedOutput;
 import net.minecraft.data.PackOutput;
 import net.minecraft.data.PackOutput.Target;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.fluids.FluidType;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.NeoForgeRegistries;
@@ -24,8 +24,8 @@ import java.util.concurrent.CompletableFuture;
  */
 @SuppressWarnings("unused")
 public abstract class AbstractFluidTextureProvider extends GenericDataProvider {
-  private final Map<ResourceLocation,FluidTexture.Builder> allTextures = new HashMap<>();
-  private final Set<ResourceLocation> ignore = new HashSet<>();
+  private final Map<Identifier,FluidTexture.Builder> allTextures = new HashMap<>();
+  private final Set<Identifier> ignore = new HashSet<>();
   @Nullable
   private final String modId;
 
@@ -42,7 +42,7 @@ public abstract class AbstractFluidTextureProvider extends GenericDataProvider {
     if (modId != null) {
       List<String> missing = NeoForgeRegistries.FLUID_TYPES.keySet().stream()
         .filter(key -> key.getNamespace().equals(modId) && !allTextures.containsKey(key) && !ignore.contains(key))
-        .map(ResourceLocation::toString).toList();
+        .map(Identifier::toString).toList();
       if (!missing.isEmpty()) {
         throw new IllegalStateException("Missing fluid textures for: " + String.join(", ", missing));
       }
@@ -59,7 +59,7 @@ public abstract class AbstractFluidTextureProvider extends GenericDataProvider {
   }
 
   /** Gets the map of all textures. Should not be called in {@link #addTextures()}, meant for other data generators to use. */
-  public Map<ResourceLocation,FluidTexture.Builder> getAllTextures() {
+  public Map<Identifier,FluidTexture.Builder> getAllTextures() {
     ensureTexturesAdded();
     return allTextures;
   }
@@ -68,7 +68,7 @@ public abstract class AbstractFluidTextureProvider extends GenericDataProvider {
   public abstract void addTextures();
 
   /** Create a new builder for the give fluid type */
-  public FluidTexture.Builder texture(ResourceLocation fluid) {
+  public FluidTexture.Builder texture(Identifier fluid) {
     return allTextures.computeIfAbsent(fluid, FluidTexture.Builder::new);
   }
 
@@ -88,7 +88,7 @@ public abstract class AbstractFluidTextureProvider extends GenericDataProvider {
   }
 
   /** Marks the given fluid type to be ignored by this texture provider */
-  public void skip(ResourceLocation fluid) {
+  public void skip(Identifier fluid) {
     ignore.add(fluid);
   }
 

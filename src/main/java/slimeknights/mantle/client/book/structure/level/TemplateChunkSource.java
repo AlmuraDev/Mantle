@@ -4,11 +4,9 @@ package slimeknights.mantle.client.book.structure.level;
 
 import com.mojang.datafixers.util.Pair;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.ChunkSource;
 import net.minecraft.world.level.chunk.EmptyLevelChunk;
@@ -38,7 +36,7 @@ class TemplateChunkSource extends ChunkSource {
     Map<ChunkPos, List<StructureBlockInfo>> byChunk = new HashMap<>();
 
     for (StructureBlockInfo info : blocks) {
-      byChunk.computeIfAbsent(new ChunkPos(info.pos()), $ -> new ArrayList<>()).add(info);
+      byChunk.computeIfAbsent(ChunkPos.containing(info.pos()), $ -> new ArrayList<>()).add(info);
     }
 
     this.chunks = byChunk.entrySet().stream()
@@ -49,7 +47,7 @@ class TemplateChunkSource extends ChunkSource {
   @Nullable
   @Override
   public ChunkAccess getChunk(int chunkX, int chunkZ, ChunkStatus requiredStatus, boolean load) {
-    return this.chunks.computeIfAbsent(new ChunkPos(chunkX, chunkZ), p -> new EmptyLevelChunk(level, p, level.registryAccess().registryOrThrow(Registries.BIOME).getHolderOrThrow(Biomes.PLAINS)));
+    return this.chunks.computeIfAbsent(new ChunkPos(chunkX, chunkZ), p -> new EmptyLevelChunk(level, p, TemplateLevel.getPlains(level.registryAccess())));
   }
 
   @Override

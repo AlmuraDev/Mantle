@@ -1,29 +1,23 @@
 package slimeknights.mantle.client.render;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.BufferUploader;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.GameRenderer;
-import net.minecraft.client.renderer.ItemBlockRenderTypes;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.Sheets;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.ScreenEffectRenderer;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.state.level.PlayerRenderState;
+import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.inventory.InventoryMenu;
-import net.minecraft.world.level.Level;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.ARGB;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.material.Fluid;
-import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions;
+import net.neoforged.neoforge.client.fluid.FluidTintSource;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.FluidType;
 import org.joml.Matrix4f;
@@ -40,8 +34,29 @@ public class FluidRenderer {
    * @param sprite  Sprite name
    * @return  Sprite location
    */
-  public static TextureAtlasSprite getBlockSprite(ResourceLocation sprite) {
-    return Minecraft.getInstance().getModelManager().getAtlas(InventoryMenu.BLOCK_ATLAS).getSprite(sprite);
+  public static TextureAtlasSprite getBlockSprite(Identifier sprite) {
+    return Minecraft.getInstance().getAtlasManager().getAtlasOrThrow(TextureAtlas.LOCATION_BLOCKS).getSprite(sprite);
+  }
+
+  /** Gets the client fluid model for the given fluid, containing the textures and tint */
+  public static net.minecraft.client.renderer.block.FluidModel getFluidModel(Fluid fluid) {
+    return Minecraft.getInstance().getModelManager().getFluidStateModelSet().get(fluid.defaultFluidState());
+  }
+
+  /** Gets the still sprite for the given fluid */
+  public static TextureAtlasSprite getStillSprite(FluidStack fluid) {
+    return getFluidModel(fluid.getFluid()).stillMaterial().sprite();
+  }
+
+  /** Gets the flowing sprite for the given fluid */
+  public static TextureAtlasSprite getFlowingSprite(FluidStack fluid) {
+    return getFluidModel(fluid.getFluid()).flowingMaterial().sprite();
+  }
+
+  /** Gets the tint color for the given fluid stack in ARGB, -1 if untinted */
+  public static int getColor(FluidStack fluid) {
+    FluidTintSource tint = getFluidModel(fluid.getFluid()).fluidTintSource();
+    return tint == null ? -1 : tint.colorAsStack(fluid);
   }
 
   /**
@@ -63,20 +78,31 @@ public class FluidRenderer {
    */
   public static RenderType getRenderType(boolean transparent, boolean cull) {
     if (transparent) {
-      return cull ? Sheets.translucentCullBlockSheet() : MantleRenderTypes.ENTITY_TRANSLUCENT_NO_CULL;
+      return cull ? RenderTypes.entityTranslucentCull(TextureAtlas.LOCATION_BLOCKS) : MantleRenderTypes.ENTITY_TRANSLUCENT_NO_CULL;
     } else {
-      return cull ? Sheets.cutoutBlockSheet() : MantleRenderTypes.ENTITY_CUTOUT_NO_CULL;
+      return cull ? RenderTypes.entityCutoutCull(TextureAtlas.LOCATION_BLOCKS) : MantleRenderTypes.ENTITY_CUTOUT_NO_CULL;
     }
   }
 
   /** Gets the render type for the given fluid */
   public static RenderType getRenderType(Fluid fluid, boolean cull) {
-    return getRenderType(ItemBlockRenderTypes.getRenderLayer(fluid.defaultFluidState()) == RenderType.translucent(), cull);
+    return getRenderType(getFluidModel(fluid).layer().translucent(), cull);
   }
 
   /** Gets the render type for the given fluid */
   public static RenderType getRenderType(Fluid fluid) {
     return getRenderType(fluid, true);
+  }
+
+  /**
+   * Creates a pose stack from the given pose, for use with the {@link PoseStack} based methods inside {@link SubmitNodeCollector#submitCustomGeometry(PoseStack, RenderType, SubmitNodeCollector.CustomGeometryRenderer)}
+   * @param pose  Pose from the geometry renderer
+   * @return  Pose stack with the pose as its top
+   */
+  public static PoseStack toPoseStack(PoseStack.Pose pose) {
+    PoseStack matrices = new PoseStack();
+    matrices.last().set(pose);
+    return matrices;
   }
 
 
@@ -279,7 +305,22 @@ public class FluidRenderer {
    * @param light     Quad lighting
    */
   public static void renderCuboid(PoseStack matrices, VertexConsumer buffer, FluidCuboid cube, TextureAtlasSprite still, TextureAtlasSprite flowing, Vector3f from, Vector3f to, int color, int light) {
-    PoseStack.Pose pose = matrices.last();
+    renderCuboid(matrices.last(), buffer, cube, still, flowing, from, to, color, light);
+  }
+
+  /**
+   * Renders a full fluid cuboid for the given data
+   * @param pose      Pose for rendering
+   * @param buffer    Buffer type
+   * @param still     Still sprite
+   * @param flowing   Flowing sprite
+   * @param cube      Fluid cuboid
+   * @param from      Fluid start
+   * @param to        Fluid end
+   * @param color     Fluid color
+   * @param light     Quad lighting
+   */
+  public static void renderCuboid(PoseStack.Pose pose, VertexConsumer buffer, FluidCuboid cube, TextureAtlasSprite still, TextureAtlasSprite flowing, Vector3f from, Vector3f to, int color, int light) {
     for (Direction dir : Direction.values()) {
       FluidFace face = cube.getFace(dir);
       if (face != null) {
@@ -303,10 +344,10 @@ public class FluidRenderer {
     }
 
     // fluid attributes, fetch once for all fluids to save effort
-    IClientFluidTypeExtensions clientFluid = IClientFluidTypeExtensions.of(fluid.getFluid());
-    TextureAtlasSprite still = getBlockSprite(clientFluid.getStillTexture(fluid));
-    TextureAtlasSprite flowing = getBlockSprite(clientFluid.getFlowingTexture(fluid));
-    int color = clientFluid.getTintColor(fluid);
+    net.minecraft.client.renderer.block.FluidModel fluidModel = getFluidModel(fluid.getFluid());
+    TextureAtlasSprite still = fluidModel.stillMaterial().sprite();
+    TextureAtlasSprite flowing = fluidModel.flowingMaterial().sprite();
+    int color = getColor(fluid);
     FluidType type = fluid.getFluid().getFluidType();
     light = withBlockLight(light, type.getLightLevel(fluid));
 
@@ -314,6 +355,22 @@ public class FluidRenderer {
     for (FluidCuboid cube : cubes) {
       renderCuboid(matrices, buffer, cube, still, flowing, cube.getFromScaled(), cube.getToScaled(), color, light);
     }
+  }
+
+  /**
+   * Submits a list of fluid cuboids for rendering
+   * @param matrices   Matrix stack instance
+   * @param collector  Node collector
+   * @param cubes      List of cubes to render
+   * @param fluid      Fluid to use in rendering
+   * @param light      Light level from the render state
+   */
+  public static void renderCuboids(PoseStack matrices, SubmitNodeCollector collector, List<FluidCuboid> cubes, FluidStack fluid, int light) {
+    if (fluid.isEmpty() || cubes.isEmpty()) {
+      return;
+    }
+    FluidStack copy = fluid.copy();
+    collector.submitCustomGeometry(matrices, getRenderType(fluid.getFluid()), (pose, buffer) -> renderCuboids(toPoseStack(pose), buffer, cubes, copy, light));
   }
 
   /** @deprecated use {@link #renderCuboid(PoseStack, VertexConsumer, FluidCuboid, TextureAtlasSprite, TextureAtlasSprite, int, int)} and offset via {@link PoseStack} */
@@ -414,68 +471,46 @@ public class FluidRenderer {
 
   /**
    * Renders a fluid cuboid with partial height based on the capacity
-   * @param matrices  Matrix stack instance
-   * @param buffer    Render type buffer instance
-   * @param fluid     Fluid to render
-   * @param offset    Fluid amount offset, used to animate transitions
-   * @param capacity  Fluid tank capacity, must be above 0
-   * @param light     Quad lighting from TER
-   * @param cube      Fluid cuboid instance
-   * @param flipGas   If true, flips gas cubes
-   * @deprecated use {@link #renderScaledModel(PoseStack, MultiBufferSource, boolean, FluidModel, FluidStack, float, int, int, boolean)}
+   * @param matrices   Matrix stack instance
+   * @param collector  Node collector
+   * @param fluid      Fluid to render
+   * @param offset     Fluid amount offset, used to animate transitions
+   * @param capacity   Fluid tank capacity, must be above 0
+   * @param light      Quad lighting from the render state
+   * @param cube       Fluid cuboid instance
+   * @param flipGas    If true, flips gas cubes
+   * @deprecated use {@link #renderScaledModel(PoseStack, SubmitNodeCollector, boolean, FluidModel, FluidStack, float, int, int, boolean)}
    */
   @Deprecated
-  public static void renderScaledCuboid(PoseStack matrices, MultiBufferSource buffer, FluidCuboid cube, FluidStack fluid, float offset, int capacity, int light, boolean flipGas) {
-    // nothing to render
-    if (fluid.isEmpty() || capacity <= 0) {
-      return;
-    }
-    IClientFluidTypeExtensions clientFluid = IClientFluidTypeExtensions.of(fluid.getFluid());
-    FluidType type = fluid.getFluid().getFluidType();
-
-    // figure out the height to render the fluids
-    float minY = cube.getFromScaled().y;
-    float maxY = cube.getToScaled().y;
-    float height = (fluid.getAmount() - offset) / capacity;
-    boolean flip = flipGas && type.isLighterThanAir();
-    float scaledY;
-    if (flip) {
-      scaledY = maxY + (height * (minY - maxY));
-    } else {
-      scaledY = minY + (height * (maxY - minY));
-    }
-    renderScaledCuboid(
-      matrices, buffer.getBuffer(getRenderType(fluid.getFluid())), cube, scaledY, flip,
-      getBlockSprite(clientFluid.getStillTexture(fluid)), getBlockSprite(clientFluid.getFlowingTexture(fluid)),
-      clientFluid.getTintColor(fluid), withBlockLight(light, type.getLightLevel(fluid))
-    );
+  public static void renderScaledCuboid(PoseStack matrices, SubmitNodeCollector collector, FluidCuboid cube, FluidStack fluid, float offset, int capacity, int light, boolean flipGas) {
+    renderScaledModel(matrices, collector, true, FluidModel.of(List.of(cube)), fluid, offset, capacity, light, flipGas);
   }
 
   /**
-   * Renders a fluid cuboid with partial height based on the capacity
-   * @param matrices  Matrix stack instance
-   * @param buffer    Render type buffer instance
-   * @param model     Fluid model instance
-   * @param fluid     Fluid to render
-   * @param offset    Fluid amount offset, used to animate transitions
-   * @param capacity  Fluid tank capacity, must be above 0
-   * @param light     Quad lighting from TER
-   * @param flipGas   If true, flips gas cubes
+   * Renders a fluid model with partial height based on the capacity
+   * @param matrices   Matrix stack instance
+   * @param collector  Node collector
+   * @param cull       If true, the fluid is one-sided. If false, it is two sided.
+   * @param model      Fluid model instance
+   * @param fluid      Fluid to render
+   * @param offset     Fluid amount offset, used to animate transitions
+   * @param capacity   Fluid tank capacity, must be above 0
+   * @param light      Quad lighting from the render state
+   * @param flipGas    If true, flips gas cubes
    */
-  public static void renderScaledModel(PoseStack matrices, MultiBufferSource buffer, boolean cull, FluidModel model, FluidStack fluid, float offset, int capacity, int light, boolean flipGas) {
+  public static void renderScaledModel(PoseStack matrices, SubmitNodeCollector collector, boolean cull, FluidModel model, FluidStack fluid, float offset, int capacity, int light, boolean flipGas) {
     // nothing to render
     if (fluid.isEmpty() || capacity <= 0 || model.isEmpty()) {
       return;
     }
 
     // fluid attributes
-    IClientFluidTypeExtensions clientFluid = IClientFluidTypeExtensions.of(fluid.getFluid());
-    TextureAtlasSprite still = getBlockSprite(clientFluid.getStillTexture(fluid));
-    TextureAtlasSprite flowing = getBlockSprite(clientFluid.getFlowingTexture(fluid));
+    net.minecraft.client.renderer.block.FluidModel fluidModel = getFluidModel(fluid.getFluid());
+    TextureAtlasSprite still = fluidModel.stillMaterial().sprite();
+    TextureAtlasSprite flowing = fluidModel.flowingMaterial().sprite();
     FluidType type = fluid.getFluid().getFluidType();
-    int color = clientFluid.getTintColor(fluid);
-    light = withBlockLight(light, type.getLightLevel(fluid));
-    VertexConsumer consumer = buffer.getBuffer(getRenderType(fluid.getFluid(), cull));
+    int color = getColor(fluid);
+    int fluidLight = withBlockLight(light, type.getLightLevel(fluid));
 
     // figure out the height to render the fluids
     float minY = model.getMinScaled().y;
@@ -490,42 +525,42 @@ public class FluidRenderer {
     }
 
     // render cuboids
-    for (FluidCuboid cube : model.getFluids()) {
-      // draw cuboid
-      renderScaledCuboid(matrices, consumer, cube, scaledY, flip, still, flowing, color, light);
-    }
+    List<FluidCuboid> cubes = model.getFluids();
+    collector.submitCustomGeometry(matrices, getRenderType(fluidModel.layer().translucent(), cull), (pose, buffer) -> {
+      PoseStack poseStack = toPoseStack(pose);
+      for (FluidCuboid cube : cubes) {
+        // draw cuboid
+        renderScaledCuboid(poseStack, buffer, cube, scaledY, flip, still, flowing, color, fluidLight);
+      }
+    });
   }
 
-  /** Same as {@link net.minecraft.client.renderer.ScreenEffectRenderer#renderFluid(Minecraft, PoseStack, ResourceLocation)} but with opacity and color control */
-  public static void renderCamera(Minecraft minecraft, PoseStack poseStack, ResourceLocation texture, float opacity, int color) {
-    assert minecraft.player != null;
-    RenderSystem.setShader(GameRenderer::getPositionTexShader);
-    RenderSystem.setShaderTexture(0, texture);
-    Tesselator tesselator = Tesselator.getInstance();
-    BlockPos pos = BlockPos.containing(minecraft.player.getX(), minecraft.player.getEyeY(), minecraft.player.getZ());
-    Level level = minecraft.player.level();
-    float brightness = LightTexture.getBrightness(level.dimensionType(), level.getMaxLocalRawBrightness(pos));
-    RenderSystem.enableBlend();
+  /**
+   * Sets up the camera overlay for a fluid, call from {@link net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions#extractOverlay(Minecraft, LocalPlayer, PlayerRenderState, BlockPos, float)}.
+   * Same as the vanilla water overlay but with opacity and color control.
+   * @param player       Player in the fluid
+   * @param renderState  Player render state to update
+   * @param texture      Overlay texture
+   * @param brightness   Brightness at the player's eyes
+   * @param opacity      Overlay opacity
+   * @param color        Overlay tint in ARGB, -1 for no tint
+   */
+  public static void extractCameraOverlay(LocalPlayer player, PlayerRenderState renderState, Identifier texture, float brightness, float opacity, int color) {
+    int overlayColor;
     // apply fluid tint if one is set
     if (color != -1) {
-      RenderSystem.setShaderColor(
+      overlayColor = ARGB.colorFromFloat(
+        opacity * (color >>> 24) / 255f,
         brightness * (color >> 16 & 255) / 255f,
         brightness * (color >> 8 & 255) / 255f,
-        brightness * (color & 255) / 255f,
-        opacity * (color >>> 24) / 255f);
+        brightness * (color & 255) / 255f);
     } else {
-      RenderSystem.setShaderColor(brightness, brightness, brightness, opacity);
+      overlayColor = ARGB.colorFromFloat(opacity, brightness, brightness, brightness);
     }
-    float yRot = -minecraft.player.getYRot() / 64;
-    float xRot = minecraft.player.getXRot() / 64;
-    Matrix4f matrix = poseStack.last().pose();
-    BufferBuilder buffer = tesselator.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX);
-    buffer.addVertex(matrix, -1, -1, -0.5f).setUv(4 + yRot, 4 + xRot);
-    buffer.addVertex(matrix,  1, -1, -0.5f).setUv(0 + yRot, 4 + xRot);
-    buffer.addVertex(matrix,  1,  1, -0.5f).setUv(0 + yRot, 0 + xRot);
-    buffer.addVertex(matrix, -1,  1, -0.5f).setUv(4 + yRot, 0 + xRot);
-    BufferUploader.drawWithShader(buffer.buildOrThrow());
-    RenderSystem.setShaderColor(1, 1, 1, 1);
-    RenderSystem.disableBlend();
+    PlayerRenderState.WaterOverlay overlay = new PlayerRenderState.WaterOverlay(overlayColor, -player.getYRot() / 64, player.getXRot() / 64);
+    renderState.customFluidOverlayRenderer = (state, camera, collector, poseStack, sprites, partialTicks, hideGui) -> {
+      ScreenEffectRenderer.submitFluid(overlay, poseStack, collector, texture);
+      return true;
+    };
   }
 }

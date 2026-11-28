@@ -1,14 +1,14 @@
 package slimeknights.mantle.recipe.cooking;
 
 import lombok.Getter;
-import net.minecraft.core.HolderLookup.Provider;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.AbstractCookingRecipe;
+import net.minecraft.world.item.crafting.SmokingRecipe;
 import net.minecraft.world.item.crafting.CookingBookCategory;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.item.crafting.SingleRecipeInput;
-import net.minecraft.world.item.crafting.SmokingRecipe;
+import net.minecraft.world.item.crafting.display.RecipeDisplay;
 import slimeknights.mantle.data.loadable.Loadables;
 import slimeknights.mantle.data.loadable.field.LoadableField;
 import slimeknights.mantle.data.loadable.primitive.IntLoadable;
@@ -17,34 +17,37 @@ import slimeknights.mantle.recipe.MantleRecipes;
 import slimeknights.mantle.recipe.helper.ItemOutput;
 import slimeknights.mantle.recipe.helper.LoadableRecipeSerializer;
 
+import java.util.List;
+
 /** Extension of {@link SmokingRecipe} to support {@link ItemOutput} */
 @Getter
 public class SmokingResultRecipe extends SmokingRecipe implements CookingResultRecipe {
-  public static LoadableField<Integer, AbstractCookingRecipe> COOKING_TIME_FIELD = IntLoadable.FROM_ONE.defaultField("cooking_time", 100, true, AbstractCookingRecipe::getCookingTime);
+  public static LoadableField<Integer, AbstractCookingRecipe> COOKING_TIME_FIELD = IntLoadable.FROM_ONE.defaultField("cooking_time", 100, true, AbstractCookingRecipe::cookingTime);
   public static final RecordLoadable<SmokingResultRecipe> LOADABLE = RecordLoadable.create(
     LoadableRecipeSerializer.RECIPE_GROUP, CookingResultRecipe.CATEGORY_FIELD,
-    Loadables.ITEM_INGREDIENT_NONEMPTY.requiredField("ingredient", r -> r.ingredient),
+    Loadables.ITEM_INGREDIENT_NONEMPTY.requiredField("ingredient", AbstractCookingRecipe::input),
     RESULT_FIELD, EXPERIENCE_FIELD, COOKING_TIME_FIELD,
     SmokingResultRecipe::new);
 
   private final ItemOutput result;
   public SmokingResultRecipe(String group, CookingBookCategory category, Ingredient ingredient, ItemOutput result, float experience, int cookingTime) {
-    super(group, category, ingredient, ItemStack.EMPTY, experience, cookingTime);
+    super(CookingResultRecipe.COMMON_INFO, new CookingBookInfo(category, group), ingredient, CookingResultRecipe.PLACEHOLDER_RESULT, experience, cookingTime);
     this.result = result;
   }
 
+  @SuppressWarnings({"unchecked", "rawtypes"})  // serializer is a record so we cannot make it covariant, but the codec handles our subclass
   @Override
-  public RecipeSerializer<?> getSerializer() {
-    return MantleRecipes.SMOKING.get();
+  public RecipeSerializer<SmokingRecipe> getSerializer() {
+    return (RecipeSerializer) MantleRecipes.SMOKING.get();
   }
 
   @Override
-  public ItemStack getResultItem(Provider registries) {
-    return result.get();
-  }
-
-  @Override
-  public ItemStack assemble(SingleRecipeInput input, Provider registries) {
+  public ItemStack assemble(SingleRecipeInput input) {
     return result.copy();
+  }
+
+  @Override
+  public List<RecipeDisplay> display() {
+    return CookingResultRecipe.display(this, result, furnaceIcon());
   }
 }

@@ -1,11 +1,9 @@
 package slimeknights.mantle.item.burnable;
 
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.HangingSignItem;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.block.Block;
-
-import javax.annotation.Nullable;
+import net.minecraft.world.level.storage.loot.providers.number.ints.ContextIntProvider;
 
 /**
  * Hanging sign item with a burn time. Used in {@link slimeknights.mantle.registration.object.WoodBlockObject} registration.
@@ -13,14 +11,11 @@ import javax.annotation.Nullable;
  * @see BurnableSignItem
  */
 public class BurnableHangingSignItem extends HangingSignItem {
-  private final int burnTime;
-  public BurnableHangingSignItem(Properties properties, Block hangingBlock, Block wallBlock, int burnTime) {
-    super(hangingBlock, wallBlock, properties);
-    this.burnTime = burnTime;
+  public BurnableHangingSignItem(Properties properties, Block hangingBlock, Block wallBlock, ResourceKey<ContextIntProvider> burnTime) {
+    super(hangingBlock, wallBlock, properties.cookingFuel(burnTime));
   }
 
-  @Override
-  public int getBurnTime(ItemStack itemStack, @Nullable RecipeType<?> recipeType) {
-    return burnTime;
+  public BurnableHangingSignItem(Properties properties, Block hangingBlock, Block wallBlock, int burnTime) {
+    this(properties, hangingBlock, wallBlock, BurnableBlockItem.cookingTime(burnTime));
   }
 }

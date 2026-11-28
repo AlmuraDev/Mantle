@@ -9,9 +9,9 @@
 plugins {
     id 'java-library'
     id 'maven-publish'
-    id 'net.neoforged.moddev' version '2.0.141'
+    id 'net.neoforged.moddev' version '2.0.148'
     id 'idea'
-    id 'io.freefair.lombok' version '8.6'
+    id 'io.freefair.lombok' version '9.1.0'
 }
 
 repositories {
@@ -46,12 +46,17 @@ tasks.named('wrapper', Wrapper).configure {
     distributionType = Wrapper.DistributionType.BIN
 }
 
+// Lombok 1.18.40+ is needed for JDK 25
+lombok {
+    version = '1.18.42'
+}
+
 group = 'slimeknights.mantle'
 base {
     archivesName = 'Mantle'
 }
-// Mojang ships Java 21 to end users in 1.21.1, so mods should target Java 21.
-java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+// Minecraft 26.x runs on Java 25.
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 
 // sets version to the slimeKnights version format
 task buildInfo {
@@ -102,10 +107,6 @@ idea {
 neoForge {
     version = project.neo_version
 
-    parchment {
-        mappingsVersion = project.parchment_version
-        minecraftVersion = project.parchment_minecraft
-    }
 
     accessTransformers = project.files('src/main/resources/META-INF/accesstransformer.cfg')
     // Validate AT files and raise errors when they have invalid targets
@@ -249,4 +250,5 @@ publishing {
 
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8' // Use the UTF-8 charset for Java compilation
+    options.compilerArgs += ['-Xmaxerrs', '100000']
 }

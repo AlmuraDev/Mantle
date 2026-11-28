@@ -1,13 +1,13 @@
 package slimeknights.mantle.block.entity;
 
+import net.minecraft.core.component.DataComponentGetter;
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.component.DataComponentMap.Builder;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraft.world.level.block.entity.BlockEntity.DataComponentInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import slimeknights.mantle.block.RetexturedBlock;
 import slimeknights.mantle.registration.MantleData;
 import slimeknights.mantle.util.RetexturedHelper;
@@ -57,10 +57,10 @@ public interface IRetexturedBlockEntity {
   /* Component copying helpers */
 
   /**
-   * Implementation of {@link BlockEntity#applyImplicitComponents(DataComponentInput)} using {@link #updateTexture(Block)}.
+   * Implementation of {@link BlockEntity#applyImplicitComponents(DataComponentGetter)} using {@link #updateTexture(Block)}.
    * For some implementations it may be easier to manually implement that method and bypass the block updates.
    */
-  static void applyImplicitComponents(IRetexturedBlockEntity blockEntity, BlockEntity.DataComponentInput input) {
+  static void applyImplicitComponents(IRetexturedBlockEntity blockEntity, DataComponentGetter input) {
     blockEntity.updateTexture(input.getOrDefault(MantleData.BLOCK_TEXTURE, Blocks.AIR));
   }
 
@@ -72,13 +72,20 @@ public interface IRetexturedBlockEntity {
     }
   }
 
-  /** Implementation of {@link BlockEntity#collectImplicitComponents(Builder)} using data in {@link BlockEntity#getPersistentData()}. If directly managing the data you can just directly remove it. */
-  static void removeComponentsFromTag(CompoundTag tag) {
-    if (tag.contains("NeoForgeData", Tag.TAG_COMPOUND)) {
-      CompoundTag persistentData = tag.getCompound("NeoForgeData");
-      persistentData.remove(RetexturedHelper.TAG_TEXTURE);
-      if (persistentData.isEmpty()) {
-        tag.remove("NeoForgeData");
+  /**
+   * Implementation of {@link BlockEntity#removeComponentsFromTag(ValueOutput)} using data in {@link BlockEntity#getPersistentData()}. If directly managing the data you can just directly remove it.
+   * @param blockEntity  Block entity being saved
+   * @param output       Output that already contains the block entity data
+   */
+  static void removeComponentsFromTag(IRetexturedBlockEntity blockEntity, ValueOutput output) {
+    CompoundTag persistentData = blockEntity.getPersistentData();
+    if (persistentData.contains(RetexturedHelper.TAG_TEXTURE)) {
+      CompoundTag copy = persistentData.copy();
+      copy.remove(RetexturedHelper.TAG_TEXTURE);
+      if (copy.isEmpty()) {
+        output.discard("NeoForgeData");
+      } else {
+        output.store("NeoForgeData", CompoundTag.CODEC, copy);
       }
     }
   }

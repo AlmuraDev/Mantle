@@ -8,7 +8,7 @@ import net.minecraft.core.component.DataComponentMap.Builder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
@@ -21,8 +21,9 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.loot.functions.CopyComponentsFunction;
-import net.neoforged.neoforge.client.model.data.ModelData;
-import net.neoforged.neoforge.client.model.data.ModelProperty;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
+import net.neoforged.neoforge.model.data.ModelData;
+import net.neoforged.neoforge.model.data.ModelProperty;
 import slimeknights.mantle.Mantle;
 import slimeknights.mantle.block.entity.IRetexturedBlockEntity;
 import slimeknights.mantle.data.loadable.Loadables;
@@ -56,7 +57,7 @@ public final class RetexturedHelper {
     if (nbt == null) {
       return "";
     }
-    return nbt.getString(TAG_TEXTURE);
+    return nbt.getStringOr(TAG_TEXTURE, "");
   }
 
   /**
@@ -81,9 +82,9 @@ public final class RetexturedHelper {
    */
   public static Block getBlock(String name) {
     if (!name.isEmpty()) {
-      ResourceLocation location = ResourceLocation.tryParse(name);
+      Identifier location = Identifier.tryParse(name);
       if (location != null) {
-        return BuiltInRegistries.BLOCK.get(location);
+        return BuiltInRegistries.BLOCK.getValue(location);
       }
     }
     return Blocks.AIR;
@@ -138,7 +139,7 @@ public final class RetexturedHelper {
   public static void onTextureUpdated(BlockEntity self) {
     // update the texture in BE data
     Level level = self.getLevel();
-    if (level != null && level.isClientSide) {
+    if (level != null && level.isClientSide()) {
       self.requestModelDataUpdate();
       BlockState state = self.getBlockState();
       level.sendBlockUpdated(self.getBlockPos(), state, state, 0);
@@ -222,7 +223,7 @@ public final class RetexturedHelper {
    * @see slimeknights.mantle.block.entity.IRetexturedBlockEntity#collectImplicitComponents(IRetexturedBlockEntity, Builder).
    */
   public static CopyComponentsFunction.Builder copyTexture() {
-    return CopyComponentsFunction.copyComponents(CopyComponentsFunction.Source.BLOCK_ENTITY)
+    return CopyComponentsFunction.copyComponentsFromBlockEntity(LootContextParams.BLOCK_ENTITY)
       .include(MantleData.BLOCK_TEXTURE.get());
   }
 }

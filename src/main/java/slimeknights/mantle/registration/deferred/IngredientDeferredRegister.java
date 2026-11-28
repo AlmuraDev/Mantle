@@ -5,7 +5,7 @@ import net.minecraft.core.Registry;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.common.crafting.ICustomIngredient;
 import net.neoforged.neoforge.common.crafting.IngredientType;
 import net.neoforged.neoforge.registries.DeferredHolder;
@@ -27,7 +27,7 @@ public class IngredientDeferredRegister extends DeferredRegister<IngredientType<
 
   @SuppressWarnings("unchecked")
   @Override
-  protected <I extends IngredientType<?>> DeferredHolder<IngredientType<?>, I> createHolder(ResourceKey<? extends Registry<IngredientType<?>>> registryKey, ResourceLocation key) {
+  protected <I extends IngredientType<?>> DeferredHolder<IngredientType<?>, I> createHolder(ResourceKey<? extends Registry<IngredientType<?>>> registryKey, Identifier key) {
     // this should be fine as IngredientType is a record
     return (DeferredHolder<IngredientType<?>, I>) DeferredIngredient.createType(ResourceKey.create(registryKey, key));
   }
@@ -35,7 +35,7 @@ public class IngredientDeferredRegister extends DeferredRegister<IngredientType<
   /** @deprecated use {@link #register(String, MapCodec, StreamCodec)} */
   @Deprecated
   @Override
-  public <I extends IngredientType<?>> DeferredHolder<IngredientType<?>, I> register(String name, Function<ResourceLocation, ? extends I> func) {
+  public <I extends IngredientType<?>> DeferredHolder<IngredientType<?>, I> register(String name, Function<Identifier, ? extends I> func) {
     return super.register(name, func);
   }
 

@@ -14,10 +14,13 @@ import net.minecraft.world.item.alchemy.Potion;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.level.material.Fluid;
 import net.neoforged.neoforge.common.Tags;
+import net.minecraft.world.item.crafting.display.SlotDisplay;
 import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.fluids.FluidStackTemplate;
 import net.neoforged.neoforge.fluids.FluidType;
 import net.neoforged.neoforge.fluids.crafting.FluidIngredient;
 import net.neoforged.neoforge.fluids.crafting.FluidIngredientType;
+import net.neoforged.neoforge.fluids.crafting.display.FluidStackSlotDisplay;
 import slimeknights.mantle.data.codec.MantleCodecs;
 import slimeknights.mantle.network.codec.MantleStreamCodecs;
 import slimeknights.mantle.recipe.MantleRecipes;
@@ -76,8 +79,8 @@ public class PotionFluidIngredient extends FluidIngredient {
     return of(potion, IngredientHelper.fluidSet(tag));
   }
 
-  /** Creates a potion ingredient using the standard potion tag */
-  public static FluidIngredient of(HolderSet<Potion> potion) {
+  /** Creates a potion ingredient using the standard potion tag. Cannot be named {@code of} as it would clash with {@link FluidIngredient#of(HolderSet)}. */
+  public static FluidIngredient ofPotions(HolderSet<Potion> potion) {
     return of(potion, Tags.Fluids.POTION);
   }
 
@@ -94,7 +97,7 @@ public class PotionFluidIngredient extends FluidIngredient {
   @Override
   public boolean test(FluidStack stack) {
     // must match a fluid, and potion must match
-    return fluids.contains(stack.getFluidHolder()) && PotionIngredient.matches(stack, potion);
+    return fluids.contains(stack.typeHolder()) && PotionIngredient.matches(stack, potion);
   }
 
   @Override
@@ -103,14 +106,19 @@ public class PotionFluidIngredient extends FluidIngredient {
   }
 
   @Override
-  protected Stream<FluidStack> generateStacks() {
-    return this.potion.stream().flatMap(potion -> {
+  protected Stream<Holder<Fluid>> generateFluids() {
+    return fluids.stream();
+  }
+
+  @Override
+  public SlotDisplay display() {
+    return new SlotDisplay.Composite(this.potion.stream().flatMap(potion -> {
       PotionContents contents = new PotionContents(potion);
-      return fluids.stream().map(fluid -> {
+      return fluids.stream().<SlotDisplay>map(fluid -> {
         FluidStack stack = new FluidStack(fluid, FluidType.BUCKET_VOLUME);
         stack.set(DataComponents.POTION_CONTENTS, contents);
-        return stack;
+        return new FluidStackSlotDisplay(FluidStackTemplate.fromNonEmptyStack(stack));
       });
-    });
+    }).toList());
   }
 }

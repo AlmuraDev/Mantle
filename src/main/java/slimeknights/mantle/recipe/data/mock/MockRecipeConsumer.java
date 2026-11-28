@@ -6,11 +6,16 @@ import net.minecraft.advancements.Advancement.Builder;
 import net.minecraft.advancements.AdvancementHolder;
 import net.minecraft.advancements.AdvancementRequirements;
 import net.minecraft.advancements.AdvancementRewards;
-import net.minecraft.advancements.Criterion;
-import net.minecraft.advancements.critereon.RecipeUnlockedTrigger;
+import net.minecraft.advancements.triggers.Criterion;
+import net.minecraft.advancements.triggers.RecipeUnlockedTrigger;
+import net.minecraft.core.Holder;
+import net.minecraft.core.HolderOwner;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.data.recipes.RecipeBuilder;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.TagKey;
+import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.level.ItemLike;
 import net.neoforged.neoforge.common.conditions.ICondition;
 import org.jetbrains.annotations.ApiStatus.Internal;
@@ -38,15 +43,24 @@ public interface MockRecipeConsumer extends Consumer<MockRecipe> {
   void advancement(AdvancementHolder advancement, ICondition... conditions);
 
   /**
+   * Creates a holder for the given recipe key, used to reference recipes in advancements.
+   * Implementations should create the holder with the recipe registry lookup used for serializing so the holder serializes as an ID.
+   */
+  default Holder<Recipe<?>> recipeHolder(ResourceKey<Recipe<?>> key) {
+    return Holder.Reference.createStandAlone(new HolderOwner<>() {}, key);
+  }
+
+  /**
    * Adds an advancement from the given criteria map
    * @see net.minecraft.data.recipes.RecipeProvider#has(ItemLike)
    * @see net.minecraft.data.recipes.RecipeProvider#has(TagKey)
    */
   @SuppressWarnings("removal")
-  default void advancement(ResourceLocation id, String folder, Map<String, Criterion<?>> criteria, ICondition... conditions) {
+  default void advancement(Identifier id, String folder, Map<String, Criterion<?>> criteria, ICondition... conditions) {
+    ResourceKey<Recipe<?>> key = ResourceKey.create(Registries.RECIPE, id);
     Advancement.Builder builder = Builder.recipeAdvancement().parent(RecipeBuilder.ROOT_RECIPE_ADVANCEMENT)
-      .addCriterion("has_the_recipe", RecipeUnlockedTrigger.unlocked(id))
-      .rewards(AdvancementRewards.Builder.recipe(id))
+      .addCriterion("has_the_recipe", RecipeUnlockedTrigger.unlocked(recipeHolder(key)))
+      .rewards(AdvancementRewards.Builder.recipe(key))
       .requirements(AdvancementRequirements.Strategy.OR);
     criteria.forEach(builder::addCriterion);
     advancement(builder.build(id.withPrefix("recipes/" + folder + '/')), conditions);
@@ -65,7 +79,7 @@ public interface MockRecipeConsumer extends Consumer<MockRecipe> {
   @Internal
   record WithConditions(MockRecipe recipe, ICondition... conditions) implements MockRecipe {
     @Override
-    public ResourceLocation id() {
+    public Identifier id() {
       return recipe.id();
     }
 
@@ -95,6 +109,11 @@ public interface MockRecipeConsumer extends Consumer<MockRecipe> {
       } else {
         inner.accept(recipe, LogicHelper.append(this.conditions, conditions));
       }
+    }
+
+    @Override
+    public Holder<Recipe<?>> recipeHolder(ResourceKey<Recipe<?>> key) {
+      return inner.recipeHolder(key);
     }
 
     @Override

@@ -1,15 +1,20 @@
 package slimeknights.mantle.recipe.data.mock;
 
 import com.google.gson.JsonElement;
+import com.mojang.serialization.Codec;
 import net.minecraft.advancements.Advancement;
 import net.minecraft.advancements.AdvancementHolder;
+import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.data.CachedOutput;
 import net.minecraft.data.DataProvider;
 import net.minecraft.data.PackOutput;
 import net.minecraft.data.PackOutput.PathProvider;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.item.crafting.Recipe;
+import net.neoforged.neoforge.common.conditions.ConditionalOps;
 import net.neoforged.neoforge.common.conditions.ICondition;
 import net.neoforged.neoforge.common.conditions.WithConditions;
 import slimeknights.mantle.data.GenericDataProvider;
@@ -44,14 +49,16 @@ public abstract class MockRecipeProvider implements DataProvider {
   }
 
   /** Contains an advancement to serialize. */
-  private record ConditionalAdvancement(ResourceLocation id, WithConditions<Advancement> advancement) {
+  private record ConditionalAdvancement(Identifier id, WithConditions<Advancement> advancement) {
+    private static final Codec<Optional<WithConditions<Advancement>>> CONDITIONAL_ADVANCEMENT_CODEC = ConditionalOps.createConditionalCodecWithConditions(Advancement.CODEC);
+
     public ConditionalAdvancement(AdvancementHolder advancement, ICondition... conditions) {
       this(advancement.id(), new WithConditions<>(advancement.value(), conditions));
     }
 
     /** Serializes this to JSON */
     public JsonElement serialize(MockRecipe.Serializer serializer) {
-      return serializer.serialize(Advancement.CONDITIONAL_CODEC, Optional.of(advancement));
+      return serializer.serialize(CONDITIONAL_ADVANCEMENT_CODEC, Optional.of(advancement));
     }
   }
 
@@ -68,6 +75,14 @@ public abstract class MockRecipeProvider implements DataProvider {
       @Override
       public void advancement(AdvancementHolder advancement, ICondition... conditions) {
         advancements.add(new ConditionalAdvancement(advancement, conditions));
+      }
+
+      @Override
+      public Holder<Recipe<?>> recipeHolder(ResourceKey<Recipe<?>> key) {
+        // using the registry lookup as the owner allows the holder to serialize as an ID
+        return registries.lookup(Registries.RECIPE)
+          .<Holder<Recipe<?>>>map(lookup -> Holder.Reference.createStandAlone(lookup, key))
+          .orElseGet(() -> MockRecipeConsumer.super.recipeHolder(key));
       }
     };
     buildRecipes(consumer, registries);

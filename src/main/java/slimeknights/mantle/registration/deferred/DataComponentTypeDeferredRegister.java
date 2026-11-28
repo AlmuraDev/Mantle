@@ -6,7 +6,7 @@ import net.minecraft.core.component.DataComponentType;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Unit;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -25,7 +25,7 @@ public class DataComponentTypeDeferredRegister extends DeferredRegister<DataComp
 
   @SuppressWarnings("unchecked")
   @Override
-  protected <I extends DataComponentType<?>> DeferredHolder<DataComponentType<?>, I> createHolder(ResourceKey<? extends Registry<DataComponentType<?>>> registryKey, ResourceLocation key) {
+  protected <I extends DataComponentType<?>> DeferredHolder<DataComponentType<?>, I> createHolder(ResourceKey<? extends Registry<DataComponentType<?>>> registryKey, Identifier key) {
     // this should be fine as long as no one uses the raw register with a custom data component type implementation
     return (DeferredHolder<DataComponentType<?>, I>) DeferredDataComponent.createType(ResourceKey.create(registryKey, key));
   }
@@ -40,7 +40,7 @@ public class DataComponentTypeDeferredRegister extends DeferredRegister<DataComp
   /** @deprecated use {@link #registerType(String, UnaryOperator)} or one of the dedicated helpers. */
   @Deprecated
   @Override
-  public <I extends DataComponentType<?>> DeferredHolder<DataComponentType<?>, I> register(String name, Function<ResourceLocation, ? extends I> func) {
+  public <I extends DataComponentType<?>> DeferredHolder<DataComponentType<?>, I> register(String name, Function<Identifier, ? extends I> func) {
     return super.register(name, func);
   }
 

@@ -4,11 +4,11 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import slimeknights.mantle.Mantle;
 import slimeknights.mantle.client.book.BookHelper;
 import slimeknights.mantle.client.book.BookLoader;
@@ -85,7 +85,7 @@ public class BookData implements IDataItem, BookScreenOpener {
           Mantle.logger.error("Failed to load repository {}.", repo, e);
         }
 
-        ResourceLocation appearanceLocation = repo.getResourceLocation("appearance.json");
+        Identifier appearanceLocation = repo.getResourceLocation("appearance.json");
 
         if (repo.resourceExists(appearanceLocation)) {
           try {
@@ -97,7 +97,7 @@ public class BookData implements IDataItem, BookScreenOpener {
 
         this.appearance.load();
 
-        ResourceLocation languageLocation = repo.getResourceLocation("language.lang");
+        Identifier languageLocation = repo.getResourceLocation("language.lang");
 
         if (repo.resourceExists(languageLocation)) {
           try {
@@ -366,7 +366,7 @@ public class BookData implements IDataItem, BookScreenOpener {
    */
   public void openGui(Component title, String page, @Nullable Consumer<String> pageUpdater, @Nullable Consumer<?> bookPickup) {
     this.load();
-    Minecraft.getInstance().setScreen(new BookScreen(title, this, page, pageUpdater, bookPickup));
+    Minecraft.getInstance().gui.setScreen(new BookScreen(title, this, page, pageUpdater, bookPickup));
   }
 
   /**
@@ -400,7 +400,7 @@ public class BookData implements IDataItem, BookScreenOpener {
   @SuppressWarnings("unused") // API
   public void openGui(BlockPos pos, ItemStack stack) {
     String page = BookHelper.getCurrentSavedPage(stack);
-    Consumer<?> bookPickup = (v) -> PacketDistributor.sendToServer(new DropLecternBookPacket(pos));
+    Consumer<?> bookPickup = (v) -> ClientPacketDistributor.sendToServer(new DropLecternBookPacket(pos));
     openGui(stack.getHoverName(), page, newPage -> BookLoader.updateSavedPage(pos, newPage), bookPickup);
   }
 

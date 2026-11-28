@@ -1,278 +1,208 @@
 package slimeknights.mantle.client.model.util;
 
-import com.google.common.collect.Sets;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonDeserializationContext;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonSyntaxException;
-import com.mojang.datafixers.util.Either;
 import com.mojang.math.Transformation;
-import lombok.Getter;
-import net.minecraft.client.renderer.block.model.BakedQuad;
-import net.minecraft.client.renderer.block.model.BlockElement;
-import net.minecraft.client.renderer.block.model.BlockElementFace;
-import net.minecraft.client.renderer.block.model.BlockModel;
-import net.minecraft.client.renderer.block.model.ItemOverrides;
-import net.minecraft.client.renderer.texture.TextureAtlasSprite;
-import net.minecraft.client.resources.model.BakedModel;
-import net.minecraft.client.resources.model.Material;
+import net.minecraft.client.renderer.block.dispatch.ModelState;
 import net.minecraft.client.resources.model.ModelBaker;
-import net.minecraft.client.resources.model.ModelBakery;
-import net.minecraft.client.resources.model.ModelState;
-import net.minecraft.client.resources.model.SimpleBakedModel;
-import net.minecraft.client.resources.model.SimpleBakedModel.Builder;
+import net.minecraft.client.resources.model.ModelDebugName;
+import net.minecraft.client.resources.model.ResolvedModel;
 import net.minecraft.client.resources.model.UnbakedModel;
-import net.minecraft.core.Direction;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.util.GsonHelper;
-import net.minecraft.world.inventory.InventoryMenu;
-import net.neoforged.neoforge.client.RenderTypeGroup;
-import net.neoforged.neoforge.client.model.IQuadTransformer;
-import net.neoforged.neoforge.client.model.QuadTransformers;
-import net.neoforged.neoforge.client.model.geometry.IGeometryBakingContext;
-import net.neoforged.neoforge.client.model.geometry.IGeometryLoader;
-import net.neoforged.neoforge.client.model.geometry.IUnbakedGeometry;
-import net.neoforged.neoforge.client.model.geometry.UnbakedGeometryHelper;
-import slimeknights.mantle.Mantle;
+import net.minecraft.client.resources.model.cuboid.CuboidFace;
+import net.minecraft.client.resources.model.cuboid.CuboidModelElement;
+import net.minecraft.client.resources.model.cuboid.UnbakedCuboidGeometry;
+import net.minecraft.client.resources.model.geometry.QuadCollection;
+import net.minecraft.client.resources.model.geometry.UnbakedGeometry;
+import net.minecraft.client.resources.model.sprite.TextureSlots;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.context.ContextMap;
+import net.neoforged.neoforge.client.model.AbstractUnbakedModel;
+import net.neoforged.neoforge.client.model.ExtendedUnbakedGeometry;
+import net.neoforged.neoforge.client.model.NeoForgeModelProperties;
+import net.neoforged.neoforge.client.model.StandardModelParameters;
+import net.neoforged.neoforge.client.model.UnbakedElementsHelper;
+import net.neoforged.neoforge.client.model.UnbakedModelLoader;
 
-import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.Map.Entry;
-import java.util.Set;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 /**
- * Simpler version of {@link BlockModel} for use in an {@link IUnbakedGeometry}, as the owner handles most block model properties
+ * Unbaked model supporting the standard model properties and elements, which can be extended to customize how elements are baked.
+ * If the model has no elements, it will use the elements of the closest parent defining elements.
  */
 @SuppressWarnings("WeakerAccess")
-public class SimpleBlockModel implements IUnbakedGeometry<SimpleBlockModel> {
+public class SimpleBlockModel extends AbstractUnbakedModel {
   /** Model loader for vanilla block model, mainly intended for use in fallback registration */
-  public static final IGeometryLoader<SimpleBlockModel> LOADER = SimpleBlockModel::deserialize;
+  public static final UnbakedModelLoader<SimpleBlockModel> LOADER = SimpleBlockModel::deserialize;
 
-  /** Parent model location, used to fetch parts and for textures if the owner is not a block model */
-  @Getter
-  @Nullable
-  private ResourceLocation parentLocation;
   /** Model parts for baked model, if empty uses parent parts */
-  private final List<BlockElement> parts;
-  /** Fallback textures in case the owner does not contain a block model */
-  @Getter
-  private final Map<String,Either<Material, String>> textures;
-  @Getter
-  private BlockModel parent;
+  private final List<CuboidModelElement> parts;
+  /** Geometry instance for this model */
+  private final UnbakedGeometry geometry = (ExtendedUnbakedGeometry) this::bakeGeometry;
 
   /**
    * Creates a new simple block model
-   * @param parentLocation  Location of the parent model, if unset has no parent
-   * @param textures        List of textures for iteration, in case the owner is not BlockModel
-   * @param parts           List of parts in the model
+   * @param parameters  Standard model parameters such as parent and textures
+   * @param parts       List of parts in the model
    */
-  public SimpleBlockModel(@Nullable ResourceLocation parentLocation, Map<String,Either<Material,String>> textures, List<BlockElement> parts) {
+  public SimpleBlockModel(StandardModelParameters parameters, List<CuboidModelElement> parts) {
+    super(parameters);
     this.parts = parts;
-    this.textures = textures;
-    this.parentLocation = parentLocation;
   }
 
   public SimpleBlockModel(SimpleBlockModel base) {
-    this.parts = base.parts;
-    this.textures = base.textures;
-    this.parentLocation = base.parentLocation;
-    this.parent = base.parent;
+    this(base.parameters, base.parts);
   }
 
 
   /* Properties */
 
-  /**
-   * Gets the elements in this simple block model
-   * @return  Elements in the model
-   */
-  @SuppressWarnings("deprecation")
-  public List<BlockElement> getElements() {
-    return parts.isEmpty() && parent != null ? parent.getElements() : parts;
+  /** Gets the standard model parameters for this model */
+  public StandardModelParameters getParameters() {
+    return parameters;
   }
 
-  /* Textures */
+  /** Gets the parent location of this model */
+  @Nullable
+  public Identifier getParentLocation() {
+    return parameters.parent();
+  }
+
+  /** Gets the textures defined directly in this model */
+  public TextureSlots.Data getTextures() {
+    return parameters.textures();
+  }
+
+  /** Gets the elements defined directly in this model, may be empty if elements come from the parent */
+  public List<CuboidModelElement> getParts() {
+    return parts;
+  }
 
   @Override
-  public void resolveParents(Function<ResourceLocation,UnbakedModel> modelGetter, IGeometryBakingContext owner) {
-    // no work if no parent or the parent is fetched already
-    if (parent != null || parentLocation == null) {
-      return;
-    }
-
-    // iterate through model parents
-    Set<UnbakedModel> chain = Sets.newLinkedHashSet();
-
-    // load the first model directly
-    parent = getParent(modelGetter, chain, parentLocation, owner.getModelName());
-    // null means no model, so set missing
-    if (parent == null) {
-      parent = getMissing(modelGetter);
-      parentLocation = ModelBakery.MISSING_MODEL_LOCATION;
-    }
-
-    // loop through each parent, adding in parents
-    for (BlockModel link = parent; link.parentLocation != null && link.parent == null; link = link.parent) {
-      chain.add(link);
-
-      // fetch model parent
-      link.parent = getParent(modelGetter, chain, link.parentLocation, link.name);
-
-      // null means no model, so set missing
-      if (link.parent == null) {
-        link.parent = getMissing(modelGetter);
-        link.parentLocation = ModelBakery.MISSING_MODEL_LOCATION;
-      }
-    }
+  public UnbakedGeometry geometry() {
+    return geometry;
   }
 
   /**
-   * Gets the parent for a model
-   * @param modelGetter  Model getter function
-   * @param chain        Chain of models that are in progress
-   * @param location     Location to fetch
-   * @param name         Name of the model being fetched
-   * @return  Block model instance, null if there was an error
+   * Gets the elements in this simple block model, fetching them from the parent if this model has no elements.
+   * @param baker  Model baker for fetching the parent
+   * @return  Elements in the model, or null if the parent geometry is not made of elements.
    */
   @Nullable
-  private static BlockModel getParent(Function<ResourceLocation,UnbakedModel> modelGetter, Set<UnbakedModel> chain, ResourceLocation location, String name) {
-    // model must exist
-    UnbakedModel unbaked = modelGetter.apply(location);
-    if (unbaked == null) {
-      Mantle.logger.warn("No parent '{}' while loading model '{}'", location, name);
-      return null;
+  public List<CuboidModelElement> getElements(ModelBaker baker) {
+    Identifier parent = parameters.parent();
+    if (!parts.isEmpty() || parent == null) {
+      return parts;
     }
-    // no loops in chain
-    if (chain.contains(unbaked)) {
-      Mantle.logger.warn("Found 'parent' loop while loading model '{}' in chain: {} -> {}", name, chain.stream().map(Object::toString).collect(Collectors.joining(" -> ")), location);
-      return null;
-    }
-    // model must be block model, this is a serious error in vanilla
-    if (!(unbaked instanceof BlockModel)) {
-      throw new IllegalStateException("BlockModel parent has to be a block model.");
-    }
-    return (BlockModel) unbaked;
+    return findElements(baker.getModel(parent));
   }
 
   /**
-   * Gets the missing model, ensuring its the right type
-   * @param modelGetter  Model getter function
-   * @return  Missing model as a {@link BlockModel}
+   * Finds the elements in the given model
+   * @param model  Model to search
+   * @return  Elements in the model, or null if the model geometry is not made of elements.
    */
-  @Nonnull
-  private static BlockModel getMissing(Function<ResourceLocation,UnbakedModel> modelGetter) {
-    UnbakedModel model = modelGetter.apply(ModelBakery.MISSING_MODEL_LOCATION);
-    if (!(model instanceof BlockModel)) {
-      throw new IllegalStateException("Failed to load missing model");
+  @Nullable
+  public static List<CuboidModelElement> findElements(@Nullable ResolvedModel model) {
+    while (model != null) {
+      UnbakedModel wrapped = model.wrapped();
+      if (wrapped instanceof SimpleBlockModel simple) {
+        if (!simple.parts.isEmpty()) {
+          return simple.parts;
+        }
+      } else {
+        UnbakedGeometry geometry = wrapped.geometry();
+        if (geometry instanceof UnbakedCuboidGeometry cuboid) {
+          return cuboid.elements();
+        }
+        // unknown geometry type, cannot fetch elements
+        if (geometry != null) {
+          return null;
+        }
+      }
+      model = model.parent();
     }
-    return (BlockModel) model;
+    return List.of();
   }
+
 
   /* Baking */
 
-  /** Creates a new builder instance from the given context */
-  public static SimpleBakedModel.Builder bakedBuilder(IGeometryBakingContext owner, ItemOverrides overrides) {
-    return new SimpleBakedModel.Builder(owner.useAmbientOcclusion(), owner.useBlockLight(), owner.isGui3d(), owner.getTransforms(), overrides);
+  /** Applies the root transform from the additional properties to the model state */
+  public static ModelState applyRootTransform(ModelState state, ContextMap additionalProperties) {
+    Transformation transform = additionalProperties.getOrDefault(NeoForgeModelProperties.TRANSFORM, Transformation.IDENTITY);
+    return applyTransform(state, transform);
+  }
+
+  /** Applies the given root transform to the model state */
+  public static ModelState applyTransform(ModelState state, Transformation transformation) {
+    if (transformation.isIdentity()) {
+      return state;
+    }
+    return UnbakedElementsHelper.composeRootTransformIntoModelState(state, transformation);
+  }
+
+  /** Bakes the geometry for this model */
+  protected QuadCollection bakeGeometry(TextureSlots textures, ModelBaker baker, ModelState state, ModelDebugName name, ContextMap additionalProperties) {
+    List<CuboidModelElement> elements = getElements(baker);
+    if (elements == null) {
+      // parent is not made of elements, so just let it handle baking
+      Identifier parent = parameters.parent();
+      if (parent == null) {
+        return QuadCollection.EMPTY;
+      }
+      return baker.getModel(parent).getTopGeometry().bake(textures, baker, state, name, additionalProperties);
+    }
+    return bakeWithElements(elements, textures, baker, applyRootTransform(state, additionalProperties), name);
+  }
+
+  /**
+   * Bakes the given list of elements using this model's settings. Overridden by {@link ColoredBlockModel} to apply colors.
+   * Used by dynamic models to swap the element list.
+   * @param elements  Elements to bake
+   * @param textures  Texture slots
+   * @param baker     Model baker
+   * @param state     Model state, root transform should already be applied
+   * @param name      Name for error logging
+   * @return  Baked quads
+   */
+  public QuadCollection bakeWithElements(List<CuboidModelElement> elements, TextureSlots textures, ModelBaker baker, ModelState state, ModelDebugName name) {
+    return bakeModel(elements, textures, baker, state, name);
   }
 
   /**
    * Bakes a single part of the model into the builder
-   * @param builder          Baked model builder
-   * @param owner            Model owner
-   * @param part             Part to bake
-   * @param spriteGetter     Sprite getter
-   * @param transform        Model transforms
-   * @param quadTransformer  Additional forge transforms
+   * @param builder   Quad builder
+   * @param baker     Model baker
+   * @param part      Part to bake
+   * @param textures  Texture slots
+   * @param state     Model transforms
+   * @param name      Name for error logging
    */
-  public static void bakePart(Builder builder, IGeometryBakingContext owner, BlockElement part, Function<Material,TextureAtlasSprite> spriteGetter, ModelState transform, IQuadTransformer quadTransformer) {
-    for(Direction direction : part.faces.keySet()) {
-      BlockElementFace face = part.faces.get(direction);
-      // ensure the name is not prefixed (it always is)
-      String texture = face.texture();
-      if (texture.charAt(0) == '#') {
-        texture = texture.substring(1);
-      }
-      // bake the face
-      TextureAtlasSprite sprite = spriteGetter.apply(owner.getMaterial(texture));
-      BakedQuad bakedQuad = BlockModel.bakeFace(part, face, sprite, direction, transform);
-      quadTransformer.processInPlace(bakedQuad);
-      // apply cull face
-      Direction cull = face.cullForDirection();
-      if (cull == null) {
-        builder.addUnculledFace(bakedQuad);
-      } else {
-        builder.addCulledFace(Direction.rotate(transform.getRotation().getMatrix(), cull), bakedQuad);
-      }
-    }
-  }
-
-  /** Gets the render type group from the given model context */
-  public static RenderTypeGroup getRenderTypeGroup(IGeometryBakingContext owner) {
-    ResourceLocation renderTypeHint = owner.getRenderTypeHint();
-    return renderTypeHint != null ? owner.getRenderType(renderTypeHint) : RenderTypeGroup.EMPTY;
-  }
-
-  /**
-   * Applies the transformation to the model state for an item layer model.
-   */
-  public static IQuadTransformer applyTransform(ModelState modelState, Transformation transformation) {
-    if (transformation.isIdentity()) {
-      return QuadTransformers.empty();
-    } else {
-      return UnbakedGeometryHelper.applyRootTransform(modelState, transformation);
-    }
+  public static void bakePart(QuadCollection.Builder builder, ModelBaker baker, CuboidModelElement part, TextureSlots textures, ModelState state, ModelDebugName name) {
+    UnbakedElementsHelper.bakeElements(baker, builder, List.of(part), texture -> baker.materials().resolveSlot(textures, texture, name), state);
   }
 
   /**
    * Bakes a list of block part elements into a model
-   * @param owner         Model configuration
-   * @param elements      Model elements
-   * @param spriteGetter  Sprite getter instance
-   * @param transform     Model transform
-   * @param overrides     Model overrides
-   * @return  Baked model
+   * @param elements  Model elements
+   * @param textures  Texture slots
+   * @param baker     Model baker
+   * @param state     Model state, root transform should already be applied
+   * @param name      Name for error logging
+   * @return  Baked quads
    */
-  public static BakedModel bakeModel(IGeometryBakingContext owner, List<BlockElement> elements, Function<Material,TextureAtlasSprite> spriteGetter, ModelState transform, ItemOverrides overrides) {
-    // iterate parts, adding to the builder
-    TextureAtlasSprite particle = spriteGetter.apply(owner.getMaterial("particle"));
-    SimpleBakedModel.Builder builder = bakedBuilder(owner, overrides).particle(particle);
-    IQuadTransformer quadTransformer = applyTransform(transform, owner.getRootTransform());
-    for(BlockElement part : elements) {
-      bakePart(builder, owner, part, spriteGetter, transform, quadTransformer);
-    }
-    return builder.build(getRenderTypeGroup(owner));
+  public static QuadCollection bakeModel(List<CuboidModelElement> elements, TextureSlots textures, ModelBaker baker, ModelState state, ModelDebugName name) {
+    return UnbakedCuboidGeometry.bake(elements, textures, baker, state, name);
   }
 
-  @Override
-  public BakedModel bake(IGeometryBakingContext owner, ModelBaker baker, Function<Material,TextureAtlasSprite> spriteGetter, ModelState transform, ItemOverrides overrides) {
-    return bakeModel(owner, this.getElements(), spriteGetter, transform, overrides);
-  }
-
-  /**
-   * Same as {@link #bakeDynamic(IGeometryBakingContext, ModelState)} but allows swapping the element list. Makes colored block model easier to work with.
-   * @param owner         Model configuration
-   * @param transform     Transform to apply
-   * @return  Baked model
-   */
-  public BakedModel bakeWithElements(IGeometryBakingContext owner, List<BlockElement> elements, ModelState transform) {
-    return bakeModel(owner, elements, Material::sprite, transform, ItemOverrides.EMPTY);
-  }
-
-  /**
-   * Same as {@link #bake(IGeometryBakingContext, ModelBaker, Function, ModelState, ItemOverrides)}, but passes in sensible defaults for values unneeded in dynamic models
-   * @param owner         Model configuration
-   * @param transform     Transform to apply
-   * @return  Baked model
-   */
-  public BakedModel bakeDynamic(IGeometryBakingContext owner, ModelState transform) {
-    return bakeWithElements(owner, this.getElements(), transform);
+  /** Copies the given face with a new texture */
+  public static CuboidFace withTexture(CuboidFace face, String texture) {
+    return new CuboidFace(face.cullForDirection(), face.tintIndex(), texture, face.uvs(), face.rotation(), face.faceData(), new org.apache.commons.lang3.mutable.MutableObject<>());
   }
 
 
@@ -285,32 +215,15 @@ public class SimpleBlockModel implements IUnbakedGeometry<SimpleBlockModel> {
    * @return  Serialized JSON
    */
   public static SimpleBlockModel deserialize(JsonObject json, JsonDeserializationContext context) {
-    // parent, null if missing
-    String parentName = GsonHelper.getAsString(json, "parent", "");
-    ResourceLocation parent = parentName.isEmpty() ? null : ResourceLocation.parse(parentName);
-
-    // textures, empty map if missing
-    Map<String, Either<Material, String>> textureMap;
-    if (json.has("textures")) {
-      ResourceLocation atlas = InventoryMenu.BLOCK_ATLAS;
-      JsonObject textures = GsonHelper.getAsJsonObject(json, "textures");
-      Map<String, Either<Material, String>> builder = new HashMap<>(textures.size());
-      for(Entry<String, JsonElement> entry : textures.entrySet()) {
-        builder.put(entry.getKey(), BlockModel.Deserializer.parseTextureLocationOrReference(atlas, entry.getValue().getAsString()));
-      }
-      textureMap = Map.copyOf(builder);
-    } else {
-      textureMap = Map.of();
-    }
-
+    StandardModelParameters parameters = StandardModelParameters.parse(json, context);
     // elements, empty list if missing
-    List<BlockElement> parts;
+    List<CuboidModelElement> parts;
     if (json.has("elements")) {
-      parts = getModelElements(context, GsonHelper.getAsJsonArray(json, "elements"), "elements");
+      parts = getModelElements(context, json.get("elements"), "elements");
     } else {
       parts = List.of();
     }
-    return new SimpleBlockModel(parent, textureMap, parts);
+    return new SimpleBlockModel(parameters, parts);
   }
 
   /**
@@ -319,18 +232,18 @@ public class SimpleBlockModel implements IUnbakedGeometry<SimpleBlockModel> {
    * @param element  Json array
    * @return  Model list
    */
-  public static List<BlockElement> getModelElements(JsonDeserializationContext context, JsonElement element, String name) {
+  public static List<CuboidModelElement> getModelElements(JsonDeserializationContext context, JsonElement element, String name) {
     // if just one element, array is optional
     if (element.isJsonObject()) {
-      // cast ensures we call List.of(BlockElement) instead of List.of(BlockElement[]) as the type is vague
-      return List.of((BlockElement)context.deserialize(element.getAsJsonObject(), BlockElement.class));
+      // cast ensures we call List.of(CuboidModelElement) instead of List.of(CuboidModelElement[]) as the type is vague
+      return List.of((CuboidModelElement)context.deserialize(element.getAsJsonObject(), CuboidModelElement.class));
     }
     // if an array, get array of elements
     if (element.isJsonArray()) {
       JsonArray array = element.getAsJsonArray();
-      List<BlockElement> builder = new ArrayList<>(array.size());
-      for(JsonElement json : array) {
-        builder.add(context.deserialize(json, BlockElement.class));
+      List<CuboidModelElement> builder = new ArrayList<>(array.size());
+      for (JsonElement json : array) {
+        builder.add(context.deserialize(json, CuboidModelElement.class));
       }
       return List.copyOf(builder);
     }

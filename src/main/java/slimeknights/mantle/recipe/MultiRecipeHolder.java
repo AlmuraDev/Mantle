@@ -2,11 +2,12 @@ package slimeknights.mantle.recipe;
 
 
 import net.minecraft.core.HolderLookup;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeInput;
 import net.minecraft.world.item.crafting.RecipeManager;
+import net.minecraft.world.item.crafting.RecipeMap;
 import net.minecraft.world.item.crafting.RecipeType;
 import slimeknights.mantle.Mantle;
 
@@ -26,18 +27,18 @@ public interface MultiRecipeHolder<T extends Recipe<?>> {
    * @param provider  Registry access.
    * @return  List of recipes to display.
    */
-  List<RecipeHolder<T>> getRecipes(ResourceLocation id, HolderLookup.Provider provider);
+  List<RecipeHolder<T>> getRecipes(Identifier id, HolderLookup.Provider provider);
 
 
   /**
    * Gets a list of all dynamic recipes for the given vanilla recipe type.
    */
   @SuppressWarnings("unchecked") // might want it later for other recipe types
-  static <I extends RecipeInput, T extends Recipe<I>> Stream<RecipeHolder<T>> getVanillaRecipes(HolderLookup.Provider provider, RecipeManager manager, RecipeType<T> type) {
+  static <I extends RecipeInput, T extends Recipe<I>> Stream<RecipeHolder<T>> getVanillaRecipes(HolderLookup.Provider provider, RecipeMap manager, RecipeType<T> type) {
     return manager.byType(type).stream().filter(r -> r.value().isSpecial())
       .flatMap(base -> {
         if (base.value() instanceof MultiRecipeHolder<?> multi) {
-          ResourceLocation id = base.id();
+          Identifier id = base.id().identifier();
           try {
             return multi.getRecipes(id, provider).stream()
               .filter(r -> r.value().getType() == type)
@@ -48,5 +49,10 @@ public interface MultiRecipeHolder<T extends Recipe<?>> {
         }
         return Stream.empty();
       });
+  }
+
+  /** Gets a list of all dynamic recipes for the given vanilla recipe type. Server only, use {@link #getVanillaRecipes(HolderLookup.Provider, RecipeMap, RecipeType)} on the client. */
+  static <I extends RecipeInput, T extends Recipe<I>> Stream<RecipeHolder<T>> getVanillaRecipes(HolderLookup.Provider provider, RecipeManager manager, RecipeType<T> type) {
+    return getVanillaRecipes(provider, manager.recipeMap(), type);
   }
 }

@@ -2,7 +2,7 @@ package slimeknights.mantle.registration.holder;
 
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.neoforged.neoforge.registries.DeferredHolder;
@@ -14,7 +14,7 @@ public class DeferredBlockEntity<T extends BlockEntity> extends DeferredHolder<B
   }
 
   /** Creates a new instance for the given resource location */
-  public static <T extends BlockEntity> DeferredBlockEntity<T> createType(ResourceLocation key) {
+  public static <T extends BlockEntity> DeferredBlockEntity<T> createType(Identifier key) {
     return createType(ResourceKey.create(Registries.BLOCK_ENTITY_TYPE, key));
   }
 

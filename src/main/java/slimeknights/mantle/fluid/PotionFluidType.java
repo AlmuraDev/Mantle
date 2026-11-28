@@ -4,7 +4,7 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.alchemy.Potion;
 import net.minecraft.world.item.alchemy.PotionContents;
@@ -20,7 +20,7 @@ public class PotionFluidType extends FluidType {
 
   @Override
   public String getDescriptionId(FluidStack stack) {
-    return Potion.getName(stack.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY).potion(), "item.minecraft.potion.effect.");
+    return PotionBucketItem.getPotionName(stack.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY), "item.minecraft.potion.effect.");
   }
 
   @Override
@@ -31,7 +31,7 @@ public class PotionFluidType extends FluidType {
   }
 
   /** Creates the potion tag */
-  private static CompoundTag potionTag(ResourceLocation location) {
+  private static CompoundTag potionTag(Identifier location) {
     CompoundTag tag = new CompoundTag();
     tag.putString("Potion", location.toString());
     return tag;

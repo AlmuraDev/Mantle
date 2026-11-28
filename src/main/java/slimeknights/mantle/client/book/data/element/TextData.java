@@ -4,6 +4,7 @@ import lombok.Setter;
 import lombok.experimental.Accessors;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.TextColor;
 import slimeknights.mantle.client.book.HTMLUtils;
 import slimeknights.mantle.client.book.IHTML;
 import slimeknights.mantle.client.book.action.StringActionProcessor;
@@ -13,6 +14,7 @@ import slimeknights.mantle.util.html.HtmlGroup;
 import slimeknights.mantle.util.html.HtmlSerializable;
 
 import javax.annotation.Nullable;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -53,6 +55,26 @@ public class TextData implements IHTML {
     this("");
   }
 
+  /** Gets a chat formatting by its name, ignoring case and non-letters (so both {@code dark_red} and {@code darkred} work) */
+  @Nullable
+  public static ChatFormatting getFormatting(@Nullable String name) {
+    if (name == null) {
+      return null;
+    }
+    String clean = cleanFormattingName(name);
+    for (ChatFormatting formatting : ChatFormatting.values()) {
+      if (cleanFormattingName(formatting.name()).equals(clean)) {
+        return formatting;
+      }
+    }
+    return null;
+  }
+
+  /** Cleans a formatting name for comparison */
+  private static String cleanFormattingName(String name) {
+    return name.toLowerCase(Locale.ROOT).replaceAll("[^a-z]", "");
+  }
+
   /** Null safe method to get text, as its possible its null due to book parsing. */
   public String getText() {
     return text == null ? "" : text;
@@ -86,12 +108,12 @@ public class TextData implements IHTML {
       if (underlined) element.classes("underline");
       if (dropshadow) element.classes("shadow");
       if (hasColor) {
-        ChatFormatting formatting = ChatFormatting.getByName(color);
+        ChatFormatting formatting = getFormatting(color);
         int color = rgbColor;
         if (formatting != null) {
-          Integer nullableColor = formatting.getColor();
+          TextColor nullableColor = TextColor.fromLegacyFormat(formatting);
           if (nullableColor != null) {
-            color = nullableColor;
+            color = nullableColor.getValue();
           }
         }
         element.color(color);

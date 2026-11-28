@@ -7,7 +7,7 @@ import lombok.experimental.Accessors;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.RangedAttribute;
 import net.neoforged.neoforge.common.BooleanAttribute;
@@ -32,7 +32,7 @@ public class AttributeDeferredRegister extends DeferredRegister<Attribute> {
   }
 
   @Override
-  protected <T extends Attribute> DeferredHolder<Attribute, T> createHolder(ResourceKey<? extends Registry<Attribute>> registryKey, ResourceLocation key) {
+  protected <T extends Attribute> DeferredHolder<Attribute, T> createHolder(ResourceKey<? extends Registry<Attribute>> registryKey, Identifier key) {
     return DeferredAttribute.createAttribute(ResourceKey.create(registryKey, key));
   }
 
@@ -44,7 +44,7 @@ public class AttributeDeferredRegister extends DeferredRegister<Attribute> {
 
   @SuppressWarnings("unchecked")
   @Override
-  public <I extends Attribute> DeferredAttribute<I> register(String name, Function<ResourceLocation, ? extends I> func) {
+  public <I extends Attribute> DeferredAttribute<I> register(String name, Function<Identifier, ? extends I> func) {
     return (DeferredAttribute<I>) super.register(name, func);
   }
 

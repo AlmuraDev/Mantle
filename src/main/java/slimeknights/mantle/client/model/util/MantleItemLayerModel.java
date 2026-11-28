@@ -2,33 +2,31 @@ package slimeknights.mantle.client.model.util;
 
 import com.google.gson.JsonDeserializationContext;
 import com.google.gson.JsonObject;
+import com.mojang.blaze3d.platform.Transparency;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Transformation;
-import lombok.RequiredArgsConstructor;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.block.model.BakedQuad;
-import net.minecraft.client.renderer.block.model.ItemOverrides;
+import net.minecraft.client.renderer.block.dispatch.ModelState;
 import net.minecraft.client.renderer.texture.SpriteContents;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
-import net.minecraft.client.resources.model.BakedModel;
-import net.minecraft.client.resources.model.Material;
 import net.minecraft.client.resources.model.ModelBaker;
-import net.minecraft.client.resources.model.ModelState;
+import net.minecraft.client.resources.model.ModelDebugName;
 import net.minecraft.client.resources.model.UnbakedModel;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
+import net.minecraft.client.resources.model.geometry.QuadCollection;
+import net.minecraft.client.resources.model.geometry.UnbakedGeometry;
+import net.minecraft.client.resources.model.sprite.Material;
+import net.minecraft.client.resources.model.sprite.TextureSlots;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Direction.Axis;
-import net.minecraft.resources.ResourceLocation;
-import net.neoforged.neoforge.client.NeoForgeRenderTypes;
-import net.neoforged.neoforge.client.RenderTypeGroup;
-import net.neoforged.neoforge.client.model.CompositeModel;
-import net.neoforged.neoforge.client.model.ItemLayerModel;
-import net.neoforged.neoforge.client.model.geometry.IGeometryBakingContext;
-import net.neoforged.neoforge.client.model.geometry.IGeometryLoader;
-import net.neoforged.neoforge.client.model.geometry.IUnbakedGeometry;
-import net.neoforged.neoforge.client.model.geometry.UnbakedGeometryHelper;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.context.ContextMap;
+import net.neoforged.neoforge.client.model.AbstractUnbakedModel;
+import net.neoforged.neoforge.client.model.ExtendedUnbakedGeometry;
+import net.neoforged.neoforge.client.model.StandardModelParameters;
+import net.neoforged.neoforge.client.model.UnbakedModelLoader;
 import net.neoforged.neoforge.client.model.pipeline.QuadBakingVertexConsumer;
 import net.neoforged.neoforge.client.model.pipeline.TransformingVertexPipeline;
+import org.joml.Vector3f;
 import slimeknights.mantle.Mantle;
 import slimeknights.mantle.data.loadable.Loadable;
 import slimeknights.mantle.data.loadable.Loadables;
@@ -44,31 +42,32 @@ import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
-import java.util.Collection;
-import java.util.Collections;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.PrimitiveIterator;
-import java.util.function.Function;
 
 /**
- * Clone of {@link ItemLayerModel} to propagate a hardcoded color in, allows reducing rendering time by bypassing item colors for a static color.
+ * Item layer model which allows propagating a hardcoded color in, reducing rendering time by bypassing item tints for a static color.
  * Also supports luminosity, and when used as a model loader supports telling a layer to not use a tint index
  */
-@RequiredArgsConstructor
-public class MantleItemLayerModel implements IUnbakedGeometry<MantleItemLayerModel> {
+public class MantleItemLayerModel extends AbstractUnbakedModel {
   /** Model loader ID */
-  public static final ResourceLocation ID = Mantle.getResource("item_layer");
+  public static final Identifier ID = Mantle.getResource("item_layer");
   /** Model loader instance */
-  public static final IGeometryLoader<MantleItemLayerModel> LOADER = MantleItemLayerModel::deserialize;
+  public static final UnbakedModelLoader<MantleItemLayerModel> LOADER = MantleItemLayerModel::deserialize;
 
   private static final Direction[] HORIZONTALS = {Direction.UP, Direction.DOWN};
   private static final Direction[] VERTICALS = {Direction.WEST, Direction.EAST};
 
   /** Layers in the model */
   private final List<LayerData> layers;
-  /** Textures fetched during baking */
-  private List<Material> textures = Collections.emptyList();
+  /** Geometry for this model */
+  private final UnbakedGeometry geometry = (ExtendedUnbakedGeometry) this::bake;
+
+  public MantleItemLayerModel(StandardModelParameters parameters, List<LayerData> layers) {
+    super(parameters);
+    this.layers = layers;
+  }
 
   /** Gets the layer at the given index */
   private LayerData getLayer(int index) {
@@ -76,72 +75,76 @@ public class MantleItemLayerModel implements IUnbakedGeometry<MantleItemLayerMod
   }
 
   @Override
-  public void resolveParents(Function<ResourceLocation,UnbakedModel> modelGetter, IGeometryBakingContext owner) {
-    List<Material> builder = new ArrayList<>();
-    for (int i = 0; owner.hasMaterial("layer" + i); i++) {
-      builder.add(owner.getMaterial("layer" + i));
-    }
-    textures = List.copyOf(builder);
+  public UnbakedGeometry geometry() {
+    return geometry;
   }
 
-  /** Gets the default render type for an item layer */
-  public static RenderTypeGroup getDefaultRenderType(IGeometryBakingContext context) {
-    ResourceLocation renderTypeHint = context.getRenderTypeHint();
-    if (renderTypeHint != null) {
-      return context.getRenderType(renderTypeHint);
-    } else {
-      return new RenderTypeGroup(RenderType.translucent(), NeoForgeRenderTypes.ITEM_UNSORTED_TRANSLUCENT.get());
-    }
+  @Nullable
+  @Override
+  public GuiLight guiLight() {
+    GuiLight light = super.guiLight();
+    // item layers default to front lighting like vanilla generated models
+    return light == null ? GuiLight.FRONT : light;
   }
 
   /**
    * Applies the transformation to the model state for an item layer model.
    */
   public static ModelState applyTransform(ModelState modelState, Transformation transformation) {
-    if (transformation.isIdentity()) {
-      return modelState;
-    } else {
-      return UnbakedGeometryHelper.composeRootTransformIntoModelState(modelState, transformation);
-    }
+    return SimpleBlockModel.applyTransform(modelState, transformation);
   }
 
-  @Override
-  public BakedModel bake(IGeometryBakingContext owner, ModelBaker baker, Function<Material,TextureAtlasSprite> spriteGetter, ModelState modelTransform, ItemOverrides overrides) {
-    if (textures.isEmpty()) {
-      throw new IllegalStateException("Empty textures list");
+  /** Gets all layer textures in the given texture slots */
+  public static List<Material.Baked> getLayerTextures(TextureSlots textures, ModelBaker baker, ModelDebugName name) {
+    List<Material.Baked> builder = new ArrayList<>();
+    for (int i = 0; ; i++) {
+      Material material = textures.getMaterial("layer" + i);
+      if (material == null) {
+        break;
+      }
+      builder.add(baker.materials().get(material, name));
     }
-    // determine particle texture
-    TextureAtlasSprite particle = spriteGetter.apply(owner.hasMaterial("particle") ? owner.getMaterial("particle") : textures.getFirst());
+    return builder;
+  }
+
+  /** Bakes the quads for this model */
+  private QuadCollection bake(TextureSlots textureSlots, ModelBaker baker, ModelState modelState, ModelDebugName name, ContextMap additionalProperties) {
+    List<Material.Baked> textures = getLayerTextures(textureSlots, baker, name);
+    if (textures.isEmpty()) {
+      Mantle.logger.error("No layer textures in item layer model {}", name.debugName());
+      return QuadCollection.EMPTY;
+    }
 
     // setup quad building
-    record QuadGroup(RenderTypeGroup renderType, Collection<BakedQuad> quads) {}
-    ReversedListBuilder<QuadGroup> quadBuilder = new ReversedListBuilder<>();
-    ItemLayerPixels pixels = textures.size() == 1 ? null : new ItemLayerPixels();
-    modelTransform = applyTransform(modelTransform, owner.getRootTransform());
-
-    // setup render types
-    RenderTypeGroup normalRenderTypes = getDefaultRenderType(owner);
-
+    ReversedListBuilder<List<BakedQuad>> quadBuilder = new ReversedListBuilder<>();
     // skip the pixel tracking if using a single texture only
-    Transformation transform = modelTransform.getRotation();
+    ItemLayerPixels pixels = textures.size() == 1 ? null : new ItemLayerPixels();
+    modelState = SimpleBlockModel.applyRootTransform(modelState, additionalProperties);
+
+    Transformation transform = modelState.transformation();
     for (int i = textures.size() - 1; i >= 0; i--) {
-      TextureAtlasSprite sprite = spriteGetter.apply(textures.get(i));
+      Material.Baked material = textures.get(i);
       LayerData data = getLayer(i);
-      quadBuilder.add(new QuadGroup(data.getRenderType(owner, normalRenderTypes), getQuadsForSprite(data.color(), data.noTint() ? -1 : i, sprite, transform, data.luminosity(), pixels)));
+      quadBuilder.add(getQuadsForSprite(data.color(), data.noTint() ? -1 : i, material, data.getTransparency(material), transform, data.luminosity(), pixels));
     }
 
     // build final model
-    CompositeModel.Baked.Builder modelBuilder = CompositeModel.Baked.builder(owner, particle, overrides, owner.getTransforms());
-    quadBuilder.build(quadGroup -> modelBuilder.addQuads(quadGroup.renderType, quadGroup.quads));
-    return modelBuilder.build();
+    QuadCollection.Builder builder = new QuadCollection.Builder();
+    quadBuilder.build(quads -> quads.forEach(builder::addUnculledFace));
+    return builder.build();
+  }
+
+  /** Gets the transparency for the given material */
+  public static Transparency getTransparency(Material.Baked material) {
+    return material.forceTranslucent() ? Transparency.TRANSLUCENT : material.sprite().transparency();
   }
 
   /**
    * Gets all quads for an item layer for the given sprite
    * @param color       Color for the sprite in AARRGGBB format.
-   * @param tint        Tint index for {@link net.minecraft.client.color.block.BlockColors} and {@link net.minecraft.client.color.item.ItemColors}. Generally unused
+   * @param tint        Tint index for item tint sources. Generally unused
    * @param sprite      Sprite to convert into quads
-   * @param transform   Transforms to apply
+   * @param transform   Model state transformation to apply, rotating around the center of the model
    * @param luminosity  Extra light to add to the quad from 0-15, makes it appear to glow a bit
    * @return  List of baked quads
    */
@@ -152,24 +155,57 @@ public class MantleItemLayerModel implements IUnbakedGeometry<MantleItemLayerMod
   /**
    * Gets all quads including side quads for an item layer for the given sprite.
    * @param color       Color for the sprite in AARRGGBB format.
-   * @param tint        Tint index for {@link net.minecraft.client.color.block.BlockColors} and {@link net.minecraft.client.color.item.ItemColors}. Generally unused
+   * @param tint        Tint index for item tint sources. Generally unused
    * @param sprite      Sprite to convert into quads
-   * @param transform   Transforms to apply
+   * @param transform   Model state transformation to apply, rotating around the center of the model
    * @param emissivity  Extra light to add to the quad from 0-15, makes it appear to glow a bit
    * @param pixels      Object to keep track of used pixels across multiple layers to help prevent z-fighting. To effective use, sprites must be built in reverse order. Use null to skip this logic
    * @return  List of baked quads
-   * @see #getQuadForGui(int, int, TextureAtlasSprite, Transformation, int)
    */
   public static List<BakedQuad> getQuadsForSprite(int color, int tint, TextureAtlasSprite sprite, Transformation transform, int emissivity, @Nullable ItemLayerPixels pixels) {
+    Material.Baked material = new Material.Baked(sprite, false);
+    return getQuadsForSprite(color, tint, material, getTransparency(material), transform, emissivity, pixels);
+  }
+
+  /** Gets the transform to use in the vertex consumer, matching the vanilla face bakery which rotates around the block center */
+  @Nullable
+  private static Transformation getVertexTransform(Transformation transform) {
+    if (transform.isIdentity()) {
+      return null;
+    }
+    return transform.applyOrigin(new Vector3f(0.5f, 0.5f, 0.5f));
+  }
+
+  /** Sets up the builder for the next quad */
+  private static void setup(QuadBakingVertexConsumer builder, Material.Baked material, Transparency transparency, int tint) {
+    builder.setSprite(material, transparency);
+    builder.setTintIndex(tint);
+    builder.setAmbientOcclusion(true);
+  }
+
+  /**
+   * Gets all quads including side quads for an item layer for the given sprite.
+   * @param color         Color for the sprite in AARRGGBB format.
+   * @param tint          Tint index for item tint sources. Generally unused
+   * @param material      Material to convert into quads
+   * @param transparency  Transparency of the quads, determines the render type
+   * @param transform     Model state transformation to apply, rotating around the center of the model
+   * @param emissivity    Extra light to add to the quad from 0-15, makes it appear to glow a bit
+   * @param pixels        Object to keep track of used pixels across multiple layers to help prevent z-fighting. To effective use, sprites must be built in reverse order. Use null to skip this logic
+   * @return  List of baked quads
+   * @see #getQuadForGui(int, int, TextureAtlasSprite, Transformation, int)
+   */
+  public static List<BakedQuad> getQuadsForSprite(int color, int tint, Material.Baked material, Transparency transparency, Transformation transform, int emissivity, @Nullable ItemLayerPixels pixels) {
     List<BakedQuad> builder = new ArrayList<>();
 
+    TextureAtlasSprite sprite = material.sprite();
     SpriteContents contents = sprite.contents();
     int uMax = contents.width();
     int vMax = contents.height();
     FaceData faceData = new FaceData(uMax, vMax);
     boolean translucent = false;
 
-    PrimitiveIterator.OfInt iterator = sprite.contents().getUniqueFrames().iterator();
+    PrimitiveIterator.OfInt iterator = contents.getUniqueFrames().iterator();
     boolean hasFrames = iterator.hasNext();
     while (iterator.hasNext()) {
       int f = iterator.nextInt();
@@ -179,7 +215,7 @@ public class MantleItemLayerModel implements IUnbakedGeometry<MantleItemLayerMod
       for(int v = 0; v < vMax; v++) {
         ptu = true;
         for(int u = 0; u < uMax; u++) {
-          int alpha = sprite.getPixelRGBA(f, u, vMax - v - 1) >> 24 & 0xFF;
+          int alpha = sprite.getPixelARGB(f, u, vMax - v - 1) >> 24 & 0xFF;
           boolean t = alpha / 255f <= 0.1f;
 
           if (!t && alpha < 255) {
@@ -216,16 +252,11 @@ public class MantleItemLayerModel implements IUnbakedGeometry<MantleItemLayerMod
 
     // setup quad builder
     QuadBakingVertexConsumer quadBuilder = new QuadBakingVertexConsumer();
-    // common settings
-    quadBuilder.setSprite(sprite);
-    quadBuilder.setTintIndex(tint);
-    // TODO: should we customize these?
-    quadBuilder.setShade(false);
-    quadBuilder.setHasAmbientOcclusion(true);
     // only need to set up transforms once, isn't that nice?
     VertexConsumer vertexConsumer = quadBuilder;
-    if (!transform.isIdentity()) {
-      vertexConsumer = new TransformingVertexPipeline(quadBuilder, transform);
+    Transformation vertexTransform = getVertexTransform(transform);
+    if (vertexTransform != null) {
+      vertexConsumer = new TransformingVertexPipeline(quadBuilder, vertexTransform);
     }
 
     // horizontal quads
@@ -250,6 +281,7 @@ public class MantleItemLayerModel implements IUnbakedGeometry<MantleItemLayerMod
             // finish current quad if translucent (minimize overdraw) or we are forbidden from touching this pixel (previous layer drew here)
             if (!canDraw || translucent) {
               int off = facing == Direction.DOWN ? 1 : 0;
+              setup(quadBuilder, material, transparency, tint);
               builder.add(buildSideQuad(quadBuilder, vertexConsumer, facing, color, sprite, uStart, v + off, uEnd - uStart, emissivity));
               building = false;
             }
@@ -258,7 +290,9 @@ public class MantleItemLayerModel implements IUnbakedGeometry<MantleItemLayerMod
         if (building) { // build remaining quad
           // make quad [uStart, uEnd]
           int off = facing == Direction.DOWN ? 1 : 0;
-          builder.add(buildSideQuad(quadBuilder, vertexConsumer, facing, color, sprite, uStart, v+off, uEnd-uStart, emissivity));        }
+          setup(quadBuilder, material, transparency, tint);
+          builder.add(buildSideQuad(quadBuilder, vertexConsumer, facing, color, sprite, uStart, v+off, uEnd-uStart, emissivity));
+        }
       }
     }
 
@@ -284,6 +318,7 @@ public class MantleItemLayerModel implements IUnbakedGeometry<MantleItemLayerMod
             // finish current quad if translucent (minimize overdraw) or we are forbidden from touching this pixel (future layer drew here)
             if (!canDraw || translucent) {
               int off = facing == Direction.EAST ? 1 : 0;
+              setup(quadBuilder, material, transparency, tint);
               builder.add(buildSideQuad(quadBuilder, vertexConsumer, facing, color, sprite, u + off, vStart, vEnd - vStart, emissivity));
               building = false;
             }
@@ -292,18 +327,21 @@ public class MantleItemLayerModel implements IUnbakedGeometry<MantleItemLayerMod
         if (building) { // build remaining quad
           // make quad [vStart, vEnd]
           int off = facing == Direction.EAST ? 1 : 0;
+          setup(quadBuilder, material, transparency, tint);
           builder.add(buildSideQuad(quadBuilder, vertexConsumer, facing, color, sprite, u+off, vStart, vEnd-vStart, emissivity));
         }
       }
     }
 
     // back
+    setup(quadBuilder, material, transparency, tint);
     builder.add(buildQuad(quadBuilder, vertexConsumer, Direction.NORTH, color, emissivity,
       0, 0, 7.5f / 16f, sprite.getU0(), sprite.getV1(),
       0, 1, 7.5f / 16f, sprite.getU0(), sprite.getV0(),
       1, 1, 7.5f / 16f, sprite.getU1(), sprite.getV0(),
       1, 0, 7.5f / 16f, sprite.getU1(), sprite.getV1()));
     // front
+    setup(quadBuilder, material, transparency, tint);
     builder.add(buildQuad(quadBuilder, vertexConsumer, Direction.SOUTH, color, emissivity,
       0, 0, 8.5f / 16f, sprite.getU0(), sprite.getV1(),
       1, 0, 8.5f / 16f, sprite.getU1(), sprite.getV1(),
@@ -321,7 +359,7 @@ public class MantleItemLayerModel implements IUnbakedGeometry<MantleItemLayerMod
       if (hasFrames) {
         for(int v = 0; v < vMax; v++) {
           for(int u = 0; u < uMax; u++) {
-            int alpha = sprite.getPixelRGBA(0, u, vMax - v - 1) >> 24 & 0xFF;
+            int alpha = sprite.getPixelARGB(0, u, vMax - v - 1) >> 24 & 0xFF;
             if (alpha / 255f > 0.1f) {
               pixels.set(u, v, uMax, vMax);
             }
@@ -337,9 +375,9 @@ public class MantleItemLayerModel implements IUnbakedGeometry<MantleItemLayerMod
    * Gets the quad to display in GUIs for the given sprite. Unlike {@link #getQuadsForSprite(int, int, TextureAtlasSprite, Transformation, int, ItemLayerPixels)}, this method will not build side quads as GUIs don't see those.
    * This method is notably more efficient when you are only building a GUI model, if you want a full model its probably more efficient to call the other method then filter out {@link Direction#SOUTH} quads.
    * @param color       Color for the sprite in AARRGGBB format.
-   * @param tint        Tint index for {@link net.minecraft.client.color.block.BlockColors} and {@link net.minecraft.client.color.item.ItemColors}. Generally unused
+   * @param tint        Tint index for item tint sources. Generally unused
    * @param sprite      Sprite to convert into quads
-   * @param transform   Transforms to apply
+   * @param transform   Model state transformation to apply, rotating around the center of the model
    * @param emissivity  Extra light to add to the quad from 0-15, makes it appear to glow a bit
    * @return  List of baked quads
    * @see #getQuadsForSprite(int, int, TextureAtlasSprite, Transformation, int, ItemLayerPixels)
@@ -348,16 +386,13 @@ public class MantleItemLayerModel implements IUnbakedGeometry<MantleItemLayerMod
   public static BakedQuad getQuadForGui(int color, int tint, TextureAtlasSprite sprite, Transformation transform, int emissivity) {
     // setup quad builder
     QuadBakingVertexConsumer quadBuilder = new QuadBakingVertexConsumer();
-    // common settings
-    quadBuilder.setSprite(sprite);
-    quadBuilder.setTintIndex(tint);
-    // TODO: should we customize these?
-    quadBuilder.setShade(false);
-    quadBuilder.setHasAmbientOcclusion(true);
+    Material.Baked material = new Material.Baked(sprite, false);
+    setup(quadBuilder, material, getTransparency(material), tint);
     // only need to set up transforms once, isn't that nice?
     VertexConsumer quadConsumer = quadBuilder;
-    if (!transform.isIdentity()) {
-      quadConsumer = new TransformingVertexPipeline(quadBuilder, transform);
+    Transformation vertexTransform = getVertexTransform(transform);
+    if (vertexTransform != null) {
+      quadConsumer = new TransformingVertexPipeline(quadBuilder, vertexTransform);
     }
     // only need south
     return buildQuad(quadBuilder, quadConsumer, Direction.SOUTH, color, emissivity,
@@ -408,8 +443,8 @@ public class MantleItemLayerModel implements IUnbakedGeometry<MantleItemLayerMod
     }
 
     // for the side, Y axis's use of getOpposite is related to the swapping of V direction
-    float dx = side.getNormal().getX() * eps / width;
-    float dy = side.getNormal().getY() * eps / height;
+    float dx = side.getStepX() * eps / width;
+    float dy = side.getStepY() * eps / height;
     float u0 = (x0 - dx);
     float u1 = (x1 - dx);
     float v0 = (1f - y0 - dy);
@@ -423,7 +458,8 @@ public class MantleItemLayerModel implements IUnbakedGeometry<MantleItemLayerMod
   }
 
   /**
-   * Builds a single quad in the model, based on the method in {@link ItemLayerModel} but with color added
+   * Builds a single quad in the model, based on the vanilla item model generator but with color added.
+   * The sprite and tint index must be set on the builder before calling, as the builder resets them after each quad.
    * @param builder      Quad builder instance, just used to set direction so we can avoid redundancy
    * @param consumer     Quad consumer, where we place the actual quad
    * @param side         Quad side
@@ -436,15 +472,16 @@ public class MantleItemLayerModel implements IUnbakedGeometry<MantleItemLayerMod
                                      float x2, float y2, float z2, float u2, float v2,
                                      float x3, float y3, float z3, float u3, float v3) {
     builder.setDirection(side);
-    putVertex(consumer, side, x0, y0, z0, u0, v0, color, luminosity);
-    putVertex(consumer, side, x1, y1, z1, u1, v1, color, luminosity);
-    putVertex(consumer, side, x2, y2, z2, u2, v2, color, luminosity);
-    putVertex(consumer, side, x3, y3, z3, u3, v3, color, luminosity);
+    builder.setLightEmission(luminosity);
+    putVertex(consumer, side, x0, y0, z0, u0, v0, color);
+    putVertex(consumer, side, x1, y1, z1, u1, v1, color);
+    putVertex(consumer, side, x2, y2, z2, u2, v2, color);
+    putVertex(consumer, side, x3, y3, z3, u3, v3, color);
     return builder.bakeQuad();
   }
 
   /**
-   * Clone of the method in {@link ItemLayerModel} with the color parameter added
+   * Adds a single vertex to the consumer
    * @param consumer   Vertex consumer
    * @param side       Side for the quad
    * @param x          Quad X position
@@ -453,20 +490,15 @@ public class MantleItemLayerModel implements IUnbakedGeometry<MantleItemLayerMod
    * @param u          Quad texture U
    * @param v          Quad texture V
    * @param color      Quad color in AARRGGBB format
-   * @param luminosity Extra light to add to the quad between 0 and 15
    */
-  private static void putVertex(VertexConsumer consumer, Direction side, float x, float y, float z, float u, float v, int color, int luminosity) {
-    // format is always DefaultVertexFormat#BLOCK, though order does not matter too much
+  private static void putVertex(VertexConsumer consumer, Direction side, float x, float y, float z, float u, float v, int color) {
     consumer.addVertex(x, y, z);
     consumer.setColor(color);
     consumer.setNormal(side.getStepX(), side.getStepY(), side.getStepZ());
     consumer.setUv(u, v);
-    consumer.setLight(LightTexture.pack(luminosity, luminosity));
-    int light = (luminosity << 4);
-    consumer.setUv2(light, light);
   }
 
-  /** Cloned from {@link ItemLayerModel}'s FaceData subclass */
+  /** Cloned from the old Forge item layer model's FaceData subclass */
   private static class FaceData {
     private final EnumMap<Direction,BitSet> data = new EnumMap<>(Direction.class);
     private final int vMax;
@@ -495,8 +527,13 @@ public class MantleItemLayerModel implements IUnbakedGeometry<MantleItemLayerMod
 
   /**
    * Class holding details about a single layer in the model
+   * @param color       Color for the layer in ARGB
+   * @param luminosity  Light emission from 0 to 15
+   * @param noTint      If true, the layer does not get a tint index
+   * @param renderType  Render type hint. In 26.x render types are chosen per quad based on transparency, so this only
+   *                    controls whether the layer is forced translucent (any name containing {@code translucent}) or forced cutout (any other value).
    */
-  public record LayerData(int color, int luminosity, boolean noTint, @Nullable ResourceLocation renderType) {
+  public record LayerData(int color, int luminosity, boolean noTint, @Nullable Identifier renderType) {
     public static final LayerData DEFAULT = new LayerData(-1, 0, false, null);
     public static final RecordLoadable<LayerData> LOADABLE = RecordLoadable.create(
       ColorLoadable.ALPHA.defaultField("color", false, LayerData::color),
@@ -507,17 +544,20 @@ public class MantleItemLayerModel implements IUnbakedGeometry<MantleItemLayerMod
       LayerData::new);
     public static final Loadable<List<LayerData>> LIST_LOADABLE = LOADABLE.list(1);
 
-    /** Gets the render type for this layer from the context, falling back to the passed type if not requested */
-    public RenderTypeGroup getRenderType(IGeometryBakingContext context, RenderTypeGroup defaultType) {
+    /** Gets the transparency for this layer, falling back to the material's own transparency if no render type is requested */
+    public Transparency getTransparency(Material.Baked material) {
       if (renderType == null) {
-        return defaultType;
+        return MantleItemLayerModel.getTransparency(material);
       }
-      return context.getRenderType(renderType);
+      if (renderType.getPath().contains("translucent")) {
+        return Transparency.TRANSLUCENT;
+      }
+      return Transparency.TRANSPARENT;
     }
   }
 
   /** Deserializes this model from JSON */
   public static MantleItemLayerModel deserialize(JsonObject json, JsonDeserializationContext context) {
-    return new MantleItemLayerModel(LayerData.LIST_LOADABLE.getOrDefault(json, "layers", List.of()));
+    return new MantleItemLayerModel(StandardModelParameters.parse(json, context), LayerData.LIST_LOADABLE.getOrDefault(json, "layers", List.of()));
   }
 }

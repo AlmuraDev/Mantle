@@ -1,7 +1,7 @@
 package slimeknights.mantle.recipe.crafting.fallback;
 
 import net.minecraft.data.recipes.RecipeOutput;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ItemLike;
 import slimeknights.mantle.recipe.crafting.ShapedExtensionBuilder;
@@ -16,7 +16,7 @@ import java.util.List;
  */
 @SuppressWarnings("unused")  // API
 public class ShapedFallbackRecipeBuilder extends ShapedExtensionBuilder<ShapedFallbackRecipeBuilder> {
-  private final List<ResourceLocation> alternatives = new ArrayList<>();
+  private final List<Identifier> alternatives = new ArrayList<>();
 
   protected ShapedFallbackRecipeBuilder(ItemStack result) {
     super(result);
@@ -42,7 +42,7 @@ public class ShapedFallbackRecipeBuilder extends ShapedExtensionBuilder<ShapedFa
    * @param location  Alternative
    * @return  Builder instance
    */
-  public ShapedFallbackRecipeBuilder addAlternative(ResourceLocation location) {
+  public ShapedFallbackRecipeBuilder addAlternative(Identifier location) {
     this.alternatives.add(location);
     return this;
   }
@@ -52,14 +52,14 @@ public class ShapedFallbackRecipeBuilder extends ShapedExtensionBuilder<ShapedFa
    * @param locations  Alternative list
    * @return  Builder instance
    */
-  public ShapedFallbackRecipeBuilder addAlternatives(Collection<ResourceLocation> locations) {
+  public ShapedFallbackRecipeBuilder addAlternatives(Collection<Identifier> locations) {
     this.alternatives.addAll(locations);
     return this;
   }
 
   @Override
-  public void save(RecipeOutput output, ResourceLocation id) {
-    output.accept(id,
+  public void save(RecipeOutput output, Identifier id) {
+    output.accept(recipeKey(id),
       new ShapedFallbackRecipe(group, getBookCategory(), getPattern(), result, showNotification, alternatives),
       buildAdvancement(output, id, category.getFolderName())
     );

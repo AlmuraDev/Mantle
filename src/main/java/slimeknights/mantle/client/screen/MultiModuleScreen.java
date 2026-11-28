@@ -1,13 +1,15 @@
 package slimeknights.mantle.client.screen;
 
 import com.google.common.collect.Lists;
-import com.mojang.blaze3d.vertex.PoseStack;
+
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
@@ -68,7 +70,7 @@ public class MultiModuleScreen<CONTAINER extends MultiModuleContainerMenu<?>> ex
     }
     // TODO: this is a small ordering change, does it need another hook?
     for (ModuleScreen<?,?> module : this.modules) {
-      module.init(this.minecraft, width, height);
+      module.init(width, height);
       this.updateSubmodule(module);
     }
   }
@@ -84,79 +86,98 @@ public class MultiModuleScreen<CONTAINER extends MultiModuleContainerMenu<?>> ex
 //  }
 
   @Override
-  protected void renderBg(GuiGraphics graphics, float partialTicks, int mouseX, int mouseY) {
+  public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
+    super.extractBackground(graphics, mouseX, mouseY, partialTicks);
+    int oldX = this.leftPos;
+    int oldY = this.topPos;
+    int oldW = this.imageWidth;
+    int oldH = this.imageHeight;
+    this.useRealBounds();
+    this.renderBg(graphics, partialTicks, mouseX, mouseY);
+    this.leftPos = oldX;
+    this.topPos = oldY;
+    this.imageWidth = oldW;
+    this.imageHeight = oldH;
+  }
+
+  /**
+   * Draws the screen background and the background of all modules.
+   * Vanilla container screens no longer have this hook, it is called from {@link #extractBackground(GuiGraphicsExtractor, int, int, float)}.
+   */
+  protected void renderBg(GuiGraphicsExtractor graphics, float partialTicks, int mouseX, int mouseY) {
     for (ModuleScreen<?,?> module : this.modules) {
       module.handleDrawGuiContainerBackgroundLayer(graphics, partialTicks, mouseX, mouseY);
     }
   }
 
   @Override
-  protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
+  protected void extractLabels(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
     this.drawContainerName(graphics);
     this.drawPlayerInventoryName(graphics);
 
-    PoseStack poses = graphics.pose();
     for (ModuleScreen<?,?> module : this.modules) {
       // set correct state for the module
-      poses.pushPose();
-      poses.translate(module.leftPos - this.leftPos, module.topPos - this.topPos, 0.0F);
+      graphics.pose().pushMatrix();
+      graphics.pose().translate(module.leftPos - this.leftPos, module.topPos - this.topPos);
       module.handleDrawGuiContainerForegroundLayer(graphics, mouseX, mouseY);
-      poses.popPose();
+      graphics.pose().popMatrix();
     }
   }
 
   @Override
-  protected void renderTooltip(GuiGraphics graphics, int mouseX, int mouseY) {
-    super.renderTooltip(graphics, mouseX, mouseY);
+  protected void extractTooltip(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+    super.extractTooltip(graphics, mouseX, mouseY);
 
     for (ModuleScreen<?,?> module : this.modules) {
       module.handleRenderHoveredTooltip(graphics, mouseX, mouseY);
     }
   }
 
-  protected void drawBackground(GuiGraphics graphics, ResourceLocation background) {
-    graphics.setColor(1.0F, 1.0F, 1.0F, 1.0F);
-    graphics.blit(background, this.cornerX, this.cornerY, 0, 0, this.realWidth, this.realHeight);
+  protected void drawBackground(GuiGraphicsExtractor graphics, Identifier background) {
+    graphics.blit(RenderPipelines.GUI_TEXTURED, background, this.cornerX, this.cornerY, 0, 0, this.realWidth, this.realHeight, 256, 256);
   }
 
-  protected void drawContainerName(GuiGraphics graphics) {
-    graphics.drawString(this.font, this.getTitle().getVisualOrderText(), 8, 6, 0x404040, false);
+  protected void drawContainerName(GuiGraphicsExtractor graphics) {
+    graphics.text(this.font, this.getTitle().getVisualOrderText(), 8, 6, 0xFF404040, false);
   }
 
-  protected void drawPlayerInventoryName(GuiGraphics graphics) {
+  protected void drawPlayerInventoryName(GuiGraphicsExtractor graphics) {
     assert Minecraft.getInstance().player != null;
     Component localizedName = Minecraft.getInstance().player.getInventory().getDisplayName();
-    graphics.drawString(this.font, localizedName.getVisualOrderText(), 8, this.imageHeight - 96 + 2, 0x404040, false);
+    graphics.text(this.font, localizedName.getVisualOrderText(), 8, this.imageHeight - 96 + 2, 0xFF404040, false);
   }
 
   @Override
-  public void resize(Minecraft mc, int width, int height) {
-    super.resize(mc, width, height);
+  public void resize(int width, int height) {
+    super.resize(width, height);
 
     for (ModuleScreen<?,?> module : this.modules) {
-      module.resize(mc, width, height);
+      module.resize(width, height);
       this.updateSubmodule(module);
     }
   }
 
   @Override
-  public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
-    this.renderBackground(graphics, mouseX, mouseY, partialTicks);
+  public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
     int oldX = this.leftPos;
     int oldY = this.topPos;
     int oldW = this.imageWidth;
     int oldH = this.imageHeight;
 
-    this.leftPos = this.cornerX;
-    this.topPos = this.cornerY;
-    this.imageWidth = this.realWidth;
-    this.imageHeight = this.realHeight;
-    super.render(graphics, mouseX, mouseY, partialTicks);
-    this.renderTooltip(graphics, mouseX, mouseY);
+    this.useRealBounds();
+    super.extractRenderState(graphics, mouseX, mouseY, partialTicks);
     this.leftPos = oldX;
     this.topPos = oldY;
     this.imageWidth = oldW;
     this.imageHeight = oldH;
+  }
+
+  /** Swaps the position and size to the main screen area, ignoring modules */
+  private void useRealBounds() {
+    this.leftPos = this.cornerX;
+    this.topPos = this.cornerY;
+    this.imageWidth = this.realWidth;
+    this.imageHeight = this.realHeight;
   }
 
   // needed to get the correct slot on clicking
@@ -190,7 +211,7 @@ public class MultiModuleScreen<CONTAINER extends MultiModuleContainerMenu<?>> ex
   }
 
   @Override
-  protected void renderSlot(GuiGraphics graphics, Slot slotIn) {
+  protected void extractSlot(GuiGraphicsExtractor graphics, Slot slotIn, int mouseX, int mouseY) {
     ModuleScreen<?,?> module = this.getModuleForSlot(slotIn.index);
 
     if (module != null) {
@@ -211,7 +232,7 @@ public class MultiModuleScreen<CONTAINER extends MultiModuleContainerMenu<?>> ex
       slotIn.y = ((WrapperSlot) slotIn).parent.y;
     }
 
-    super.renderSlot(graphics, slotIn);
+    super.extractSlot(graphics, slotIn, mouseX, mouseY);
   }
 
   @Override
@@ -235,29 +256,29 @@ public class MultiModuleScreen<CONTAINER extends MultiModuleContainerMenu<?>> ex
   }
 
   @Override
-  public boolean mouseClicked(double mouseX, double mouseY, int mouseButton) {
-    ModuleScreen<?,?> module = this.getModuleForPoint(mouseX, mouseY);
+  public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+    ModuleScreen<?,?> module = this.getModuleForPoint(event.x(), event.y());
 
     if (module != null) {
-      if (module.handleMouseClicked(mouseX, mouseY, mouseButton)) {
+      if (module.handleMouseClicked(event.x(), event.y(), event.button())) {
         return false;
       }
     }
 
-    return super.mouseClicked(mouseX, mouseY, mouseButton);
+    return super.mouseClicked(event, doubleClick);
   }
 
   @Override
-  public boolean mouseDragged(double mouseX, double mouseY, int clickedMouseButton, double timeSinceLastClick, double unkowwn) {
-    ModuleScreen<?,?> module = this.getModuleForPoint(mouseX, mouseY);
+  public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
+    ModuleScreen<?,?> module = this.getModuleForPoint(event.x(), event.y());
 
     if (module != null) {
-      if (module.handleMouseClickMove(mouseX, mouseY, clickedMouseButton, timeSinceLastClick)) {
+      if (module.handleMouseClickMove(event.x(), event.y(), event.button(), dragX)) {
         return false;
       }
     }
 
-    return super.mouseDragged(mouseX, mouseY, clickedMouseButton, timeSinceLastClick, unkowwn);
+    return super.mouseDragged(event, dragX, dragY);
   }
 
   @Override
@@ -274,7 +295,10 @@ public class MultiModuleScreen<CONTAINER extends MultiModuleContainerMenu<?>> ex
   }
 
   @Override
-  public boolean mouseReleased(double mouseX, double mouseY, int state) {
+  public boolean mouseReleased(MouseButtonEvent event) {
+    double mouseX = event.x();
+    double mouseY = event.y();
+    int state = event.button();
     // every module gets the release, even ones the cursor has left; a module tracking a drag needs the button up to stop tracking
     // the default implementation still bounds checks before running the module's own handler, so only modules that opt in see releases outside their area
     boolean handled = false;
@@ -288,7 +312,7 @@ public class MultiModuleScreen<CONTAINER extends MultiModuleContainerMenu<?>> ex
       return false;
     }
 
-    return super.mouseReleased(mouseX, mouseY, state);
+    return super.mouseReleased(event);
   }
 
   @Nullable

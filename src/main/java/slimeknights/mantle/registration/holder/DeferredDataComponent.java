@@ -3,7 +3,7 @@ package slimeknights.mantle.registration.holder;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.registries.DeferredHolder;
 
 /** {@link DeferredHolder} for {@link DataComponentType}. Requires using {@link DataComponentType} for the supplier. */
@@ -13,7 +13,7 @@ public class DeferredDataComponent<T> extends DeferredHolder<DataComponentType<?
   }
 
   /** Creates a new instance for the given resource location */
-  public static <T> DeferredDataComponent<T> createType(ResourceLocation key) {
+  public static <T> DeferredDataComponent<T> createType(Identifier key) {
     return createType(ResourceKey.create(Registries.DATA_COMPONENT_TYPE, key));
   }
 

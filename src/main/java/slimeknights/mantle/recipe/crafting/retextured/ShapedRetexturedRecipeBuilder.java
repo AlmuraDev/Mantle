@@ -1,9 +1,8 @@
 package slimeknights.mantle.recipe.crafting.retextured;
 
 import net.minecraft.data.recipes.RecipeOutput;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.level.ItemLike;
 import slimeknights.mantle.recipe.crafting.ShapedExtensionBuilder;
 import slimeknights.mantle.recipe.crafting.retextured.ShapedRetexturedRecipe.Pattern;
@@ -50,15 +49,15 @@ public class ShapedRetexturedRecipeBuilder extends ShapedExtensionBuilder<Shaped
   }
 
   @Override
-  public void save(RecipeOutput output, ResourceLocation id) {
+  public void save(RecipeOutput output, Identifier id) {
     if (textureKey == '\0') {
       throw new IllegalStateException("No texture defined for texture recipe");
     }
     if (!this.key.containsKey(textureKey)) {
       throw new IllegalStateException("Texture references symbol '" + textureKey + "' but it's not defined in the key");
     }
-    output.accept(id,
-      new ShapedRetexturedRecipe(group, getBookCategory(), new Pattern(getPattern(), Ingredient.EMPTY, textureKey), result, showNotification, matchAll),
+    output.accept(recipeKey(id),
+      new ShapedRetexturedRecipe(group, getBookCategory(), new Pattern(getPattern(), this.key.get(textureKey), textureKey), result, showNotification, matchAll),
       buildAdvancement(output, id, category.getFolderName())
     );
   }

@@ -6,7 +6,7 @@ import net.minecraft.data.CachedOutput;
 import net.minecraft.data.PackOutput;
 import net.minecraft.data.PackOutput.Target;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.BucketItem;
 import net.minecraft.world.item.Item;
 import slimeknights.mantle.client.model.FluidContainerModel;
@@ -30,7 +30,7 @@ public class FluidBucketModelProvider extends GenericDataProvider {
   }
 
   /** Record for bucket model data */
-  private record BucketModel(ResourceLocation fluid, ResourceLocation bucket, boolean flipGas, boolean optional) {
+  private record BucketModel(Identifier fluid, Identifier bucket, boolean flipGas, boolean optional) {
     /** Creates the JSON for this model */
     public JsonObject serialize() {
       JsonObject json = new JsonObject();
@@ -51,12 +51,12 @@ public class FluidBucketModelProvider extends GenericDataProvider {
   }
 
   /** Adds a bucket to the list */
-  protected void model(ResourceLocation fluid, ResourceLocation bucket, boolean flipGas, boolean optional) {
+  protected void model(Identifier fluid, Identifier bucket, boolean flipGas, boolean optional) {
     buckets.add(new BucketModel(fluid, bucket, flipGas, optional));
   }
 
   /** Adds a bucket to the list. */
-  protected void model(ResourceLocation fluid, boolean flipGas, boolean optional) {
+  protected void model(Identifier fluid, boolean flipGas, boolean optional) {
     model(fluid, fluid.withSuffix("_bucket"), flipGas, optional);
   }
 
@@ -71,7 +71,7 @@ public class FluidBucketModelProvider extends GenericDataProvider {
   }
 
   /** Adds a bucket to the list from a bucket item. */
-  protected void bucket(ResourceLocation id, BucketItem bucket) {
+  protected void bucket(Identifier id, BucketItem bucket) {
     model(Loadables.FLUID.getKey(bucket.content), id, bucket.content.getFluidType().isLighterThanAir(), false);
   }
 
@@ -83,7 +83,7 @@ public class FluidBucketModelProvider extends GenericDataProvider {
   /** Adds buckets, may be overridden to avoid the registry scan. */
   protected void addBuckets() {
     for (Map.Entry<ResourceKey<Item>, Item> entry : BuiltInRegistries.ITEM.entrySet()) {
-      ResourceLocation id = entry.getKey().location();
+      Identifier id = entry.getKey().identifier();
       if (id.getNamespace().equals(modId) && entry.getValue() instanceof BucketItem bucket) {
         bucket(id, bucket);
       }

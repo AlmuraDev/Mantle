@@ -3,7 +3,7 @@ package slimeknights.mantle.network.codec;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.neoforged.fml.loading.FMLEnvironment;
 import slimeknights.mantle.Mantle;
 import slimeknights.mantle.data.loadable.Streamable;
@@ -31,7 +31,7 @@ public interface NamedCollectionSteamCodec<T extends IdAwareObject> extends Stre
   }
 
   /** Gets the context for the given ID. By default, includes ID, debug, and registry lookup. Used specifically on decoding. */
-  default TypedMapBuilder decoderContext(ResourceLocation id, RegistryAccess access) {
+  default TypedMapBuilder decoderContext(Identifier id, RegistryAccess access) {
     return encoderContext(access)
       .put(ContextKey.ID, id)
       .put(ContextKey.DEBUG, debugName() + ' ' + id);
@@ -43,8 +43,8 @@ public interface NamedCollectionSteamCodec<T extends IdAwareObject> extends Stre
     Streamable<T> streamable = streamable();
     buffer.writeVarInt(collection.size());
     for (T value : collection) {
-      ResourceLocation id = value.id();
-      buffer.writeResourceLocation(id);
+      Identifier id = value.id();
+      buffer.writeIdentifier(id);
       // add more context to error message and ensure its logged
       try {
         streamable.encode(buffer, value, context);
@@ -62,14 +62,14 @@ public interface NamedCollectionSteamCodec<T extends IdAwareObject> extends Stre
     RegistryAccess access = buffer.registryAccess();
     List<T> collection = new ArrayList<>(size);
     for (int i = 0; i < size; i++) {
-      ResourceLocation id = buffer.readResourceLocation();
+      Identifier id = buffer.readIdentifier();
       // add more context to error message and ensure its logged
       try {
         collection.add(streamable().decode(buffer, decoderContext(id, access).build()));
       } catch (RuntimeException e) {
         Mantle.logger.error("Failed to decode {} with ID {}", debugName(), id, e);
         // if in production, attempt to recover by returning what worked
-        if (FMLEnvironment.production) {
+        if (FMLEnvironment.isProduction()) {
           break;
         } else {
           // in dev throw as people should notice to fix their mods

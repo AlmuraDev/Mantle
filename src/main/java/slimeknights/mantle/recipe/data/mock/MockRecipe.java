@@ -7,7 +7,7 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.JsonOps;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.RegistryOps;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.neoforged.neoforge.common.conditions.ICondition;
 import net.neoforged.neoforge.common.crafting.SizedIngredient;
@@ -28,7 +28,7 @@ import java.util.List;
  */
 public interface MockRecipe {
   /** Gets the ID for the recipe. */
-  ResourceLocation id();
+  Identifier id();
 
   /** Serializes the recipe to JSON */
   JsonObject serializeRecipe(Serializer serializer);
@@ -36,7 +36,7 @@ public interface MockRecipe {
   /** Extension of MockRecipe that mirrors the previous finished recipe interface. */
   interface SimpleMockRecipe extends MockRecipe {
     /** Gets the ID for the recipe serializer */
-    ResourceLocation serializerId();
+    Identifier serializerId();
 
     /** Serialize any recipe specific fields. */
     void serializeRecipeData(JsonObject json, Serializer serializer);
@@ -94,22 +94,22 @@ public interface MockRecipe {
 
     /** Serializes a required item ingredient */
     public JsonElement ingredient(Ingredient ingredient) {
-      return serialize(Ingredient.CODEC_NONEMPTY, ingredient);
+      return serialize(Ingredient.CODEC, ingredient);
     }
 
     /** Serializes a sized item ingredient */
     public JsonElement ingredient(SizedIngredient ingredient) {
-      return serialize(SizedIngredient.FLAT_CODEC, ingredient);
+      return serialize(SizedIngredient.NESTED_CODEC, ingredient);
     }
 
     /** Serializes a required fluid ingredient */
     public JsonElement fluidIngredient(FluidIngredient ingredient) {
-      return serialize(FluidIngredient.CODEC_NON_EMPTY, ingredient);
+      return serialize(FluidIngredient.CODEC, ingredient);
     }
 
     /** Serializes a sized fluid ingredient */
     public JsonElement fluidIngredient(SizedFluidIngredient ingredient) {
-      return serialize(SizedFluidIngredient.FLAT_CODEC, ingredient);
+      return serialize(SizedFluidIngredient.CODEC, ingredient);
     }
 
     /** Serializes a required item output */

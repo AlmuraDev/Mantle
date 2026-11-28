@@ -1,12 +1,5 @@
 package slimeknights.mantle.command.client;
 
-import com.mojang.blaze3d.pipeline.RenderTarget;
-import com.mojang.blaze3d.pipeline.TextureTarget;
-import com.mojang.blaze3d.platform.GlStateManager;
-import com.mojang.blaze3d.platform.Lighting;
-import com.mojang.blaze3d.platform.NativeImage;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.VertexSorting;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
@@ -16,22 +9,16 @@ import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.Screenshot;
-import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.player.AbstractClientPlayer;
-import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
-import net.minecraft.commands.arguments.ResourceLocationArgument;
+import net.minecraft.commands.arguments.IdentifierArgument;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.ModList;
 import org.apache.commons.lang3.text.WordUtils;
-import org.joml.Matrix4f;
-import org.joml.Matrix4fStack;
-import org.lwjgl.opengl.GL11;
 import slimeknights.mantle.Mantle;
 import slimeknights.mantle.client.book.BookLoader;
 import slimeknights.mantle.client.book.data.BookData;
@@ -39,7 +26,6 @@ import slimeknights.mantle.client.screen.book.BookScreen;
 import slimeknights.mantle.command.GeneratePackHelper;
 import slimeknights.mantle.command.MantleCommand;
 
-import javax.annotation.Nullable;
 import java.io.BufferedWriter;
 import java.io.File;
 import java.io.FileWriter;
@@ -54,6 +40,7 @@ public class BookCommand {
   private static final String EXPORT_SUCCESS = "command.mantle.book.export.success";
   private static final String EXPORT_SUCCESS_HTML = "command.mantle.book.export.html.success";
   private static final String EXPORT_FAIL_IO = "command.mantle.book.export.error_io";
+  private static final String EXPORT_IMAGES_UNSUPPORTED = "command.mantle.book.export.images_unsupported";
 
   /** Failure related to a directory creation */
   private static final SimpleCommandExceptionType EXPORT_FAIL = new SimpleCommandExceptionType(Component.translatable("command.mantle.book.export.error_generic"));
@@ -68,9 +55,9 @@ public class BookCommand {
    * @param subCommand  Command builder
    */
   public static void register(LiteralArgumentBuilder<CommandSourceStack> subCommand) {
-    subCommand.requires(source -> source.hasPermission(MantleCommand.PERMISSION_GAME_COMMANDS) && source.getEntity() instanceof AbstractClientPlayer)
+    subCommand.requires(source -> source.permissions().hasPermission(MantleCommand.PERMISSION_GAME_COMMANDS) && source.getEntity() instanceof AbstractClientPlayer)
       .then(Commands.literal("open")
-        .then(Commands.argument("id", ResourceLocationArgument.id()).suggests(MantleClientCommand.REGISTERED_BOOKS)
+        .then(Commands.argument("id", IdentifierArgument.id()).suggests(MantleClientCommand.REGISTERED_BOOKS)
           .executes(BookCommand::openBook)))
 
       .then(Commands.literal("export_images")
@@ -80,7 +67,7 @@ public class BookCommand {
             .executes(context -> exportDomainImages(context, IntegerArgumentType.getInteger(context, "scale"))))
           .executes(context -> exportDomainImages(context, DEFAULT_SCALE)))
         // mantle book export_images <domain> [version]
-        .then(Commands.argument("id", ResourceLocationArgument.id()).suggests(MantleClientCommand.REGISTERED_BOOKS)
+        .then(Commands.argument("id", IdentifierArgument.id()).suggests(MantleClientCommand.REGISTERED_BOOKS)
           .then(Commands.argument("scale", IntegerArgumentType.integer(1, 16))
             .executes(context -> exportImages(context, IntegerArgumentType.getInteger(context, "scale"))))
           .executes(context -> exportImages(context, DEFAULT_SCALE))))
@@ -92,7 +79,7 @@ public class BookCommand {
             .executes(context -> exportDomainHtml(context, StringArgumentType.getString(context, "version"))))
           .executes(context -> exportDomainHtml(context, DEFAULT_BOOK_VERSION)))
         // mantle book export_html <id> [version]
-        .then(Commands.argument("id", ResourceLocationArgument.id()).suggests(MantleClientCommand.REGISTERED_BOOKS)
+        .then(Commands.argument("id", IdentifierArgument.id()).suggests(MantleClientCommand.REGISTERED_BOOKS)
           .then(Commands.argument("book_key", StringArgumentType.word())
             .executes(context -> exportHTML(context, StringArgumentType.getString(context, "book_key"))))
           .executes(context -> exportHTML(context, ""))));
@@ -104,14 +91,15 @@ public class BookCommand {
    * @return  Integer return
    */
   private static int openBook(CommandContext<CommandSourceStack> context) {
-    ResourceLocation book = ResourceLocationArgument.getId(context, "id");
+    Identifier book = IdentifierArgument.getId(context, "id");
 
     BookData bookData = BookLoader.getBook(book);
     if(bookData != null) {
       // Delay execution to ensure chat window is closed
-      Minecraft.getInstance().tell(() ->
+      Minecraft minecraft = Minecraft.getInstance();
+      minecraft.schedule(minecraft.wrapRunnable(() ->
         bookData.openGui(Component.literal("Book"), "", null, null)
-      );
+      ));
     } else {
       bookNotFound(book);
       return 1;
@@ -126,7 +114,7 @@ public class BookCommand {
    * @return  Integer return
    */
   private static int exportImages(CommandContext<CommandSourceStack> context, int scale) throws CommandSyntaxException {
-    ResourceLocation book = ResourceLocationArgument.getId(context, "id");
+    Identifier book = IdentifierArgument.getId(context, "id");
     return doExport(book, scale, false, DEFAULT_BOOK_VERSION);
   }
 
@@ -137,7 +125,7 @@ public class BookCommand {
    */
   private static int exportDomainImages(CommandContext<CommandSourceStack> context, int scale) throws CommandSyntaxException {
     String domain = StringArgumentType.getString(context, "domain");
-    for (ResourceLocation book : BookLoader.getAllBooks()) {
+    for (Identifier book : BookLoader.getAllBooks()) {
       if (domain.equals(book.getNamespace())) {
         int code = doExport(book, scale, false, DEFAULT_BOOK_VERSION);
         if (code != 0) return code;
@@ -152,7 +140,7 @@ public class BookCommand {
    * @return Integer return
    */
   private static int exportHTML(CommandContext<CommandSourceStack> context, String bookKey) throws CommandSyntaxException {
-    ResourceLocation book = ResourceLocationArgument.getId(context, "id");
+    Identifier book = IdentifierArgument.getId(context, "id");
     // if not specified, use book ID as the book key
     if (bookKey.isEmpty()) {
       bookKey = book.getPath() + '_' + DEFAULT_BOOK_VERSION;
@@ -167,7 +155,7 @@ public class BookCommand {
    */
   private static int exportDomainHtml(CommandContext<CommandSourceStack> context, String version) throws CommandSyntaxException {
     String domain = StringArgumentType.getString(context, "domain");
-    for (ResourceLocation book : BookLoader.getAllBooks()) {
+    for (Identifier book : BookLoader.getAllBooks()) {
       if (domain.equals(book.getNamespace())) {
         int code = doExport(book, 2, true, book.getPath() + '_' + version);
         if (code != 0) return code;
@@ -184,142 +172,75 @@ public class BookCommand {
    * @param bookKey  Key of the book to use when exporting it in the header.
    * @return  Integer return
    */
-  private static int doExport(ResourceLocation book, int scale, boolean html, String bookKey) throws CommandSyntaxException {
+  private static int doExport(Identifier book, int scale, boolean html, String bookKey) throws CommandSyntaxException {
     BookData bookData = BookLoader.getBook(book);
 
     Path gameDirectory = Minecraft.getInstance().gameDirectory.toPath();
-    // images go in screenshots
-    Path screenshotDir = Paths.get(gameDirectory.toString(), Screenshot.SCREENSHOT_DIR, "mantle_book", book.getNamespace(), book.getPath());
     // html goes in root folder
     Path htmlDir = html ? Paths.get(gameDirectory.toString(), "mantle_book", book.getNamespace(), book.getPath().replace('_', '-')) : null;
     if (bookData != null) {
-      // ensure outputs exist
-      if (!screenshotDir.toFile().mkdirs() && !screenshotDir.toFile().exists()) {
-        throw IO_FAILURE.create(screenshotDir);
+      // TODO 26.3: page images used to be rendered into an offscreen render target. GUI rendering now always goes through the GUI renderer
+      // into the main render target at the window GUI scale, so rendering pages to images needs a frame by frame capture of the main target.
+      // Until that is implemented, only the HTML is exported.
+      if (htmlDir == null) {
+        sendMessage(Component.translatableWithFallback(EXPORT_IMAGES_UNSUPPORTED, "Exporting book images is not supported in this version").withStyle(ChatFormatting.RED));
+        return 1;
       }
-      if (htmlDir != null && !htmlDir.toFile().mkdirs() && !htmlDir.toFile().exists()) {
+      // ensure outputs exist
+      if (!htmlDir.toFile().mkdirs() && !htmlDir.toFile().exists()) {
         throw IO_FAILURE.create(htmlDir);
       }
 
       int width = BookScreen.PAGE_WIDTH_UNSCALED * 2 * scale;
       int height = BookScreen.PAGE_HEIGHT_UNSCALED * scale;
-      float zFar = 1000.0F + 10000.0F * 3;
 
       bookData.load();
       BookScreen screen = new BookScreen(Component.literal("Book"), bookData, "", null, null);
-      screen.init(Minecraft.getInstance(), width / scale, height / scale);
+      screen.init(width / scale, height / scale);
       screen.drawArrows = false;
       screen.mouseInput = false;
-      screen.drawText = !html;
+      screen.drawText = false;
       screen.enableAnimations = false;
 
-      Matrix4f matrix = (new Matrix4f()).setOrtho(0.0F, width, height, 0.0F, 1000.0F, zFar);
-      RenderSystem.setProjectionMatrix(matrix, VertexSorting.ORTHOGRAPHIC_Z);
-
-      Matrix4fStack stack = RenderSystem.getModelViewStack();
-      stack.pushMatrix();
-      stack.identity();
-      stack.translate(0, 0, 1000F - zFar);
-      stack.scale(scale, scale, 1);
-      RenderSystem.applyModelViewMatrix();
-      Lighting.setupFor3DItems();
-
-      RenderTarget target = new TextureTarget(width, height, true, Minecraft.ON_OSX);
-      target.enableStencil();
-
-      try {
-        MultiBufferSource.BufferSource buffer = Minecraft.getInstance().renderBuffers().bufferSource();
-        target.bindWrite(true);
-
-        GuiGraphics gui = new GuiGraphics(Minecraft.getInstance(), buffer);
-
-        // title goes export title -> regular title -> path
-        String exportTitle = bookData.appearance.exportTitle;
+      // title goes export title -> regular title -> path
+      String exportTitle = bookData.appearance.exportTitle;
+      if (exportTitle.isEmpty()) {
+        exportTitle = bookData.appearance.title;
         if (exportTitle.isEmpty()) {
-          exportTitle = bookData.appearance.title;
-          if (exportTitle.isEmpty()) {
-            exportTitle = WordUtils.capitalize(book.getPath().replace('_', ' '));
-          }
+          exportTitle = WordUtils.capitalize(book.getPath().replace('_', ' '));
         }
+      }
 
-        // fetch mod display name if possible
-        ModContainer mod = ModList.get().getModContainerById(book.getNamespace()).orElse(null);
-        String modName = mod == null ? book.getNamespace() : mod.getModInfo().getDisplayName();
+      // fetch mod display name if possible
+      ModContainer mod = ModList.get().getModContainerById(book.getNamespace()).orElse(null);
+      String modName = mod == null ? book.getNamespace() : mod.getModInfo().getDisplayName();
 
-        do {
-          RenderSystem.clear(GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
-
-          screen.tick();
-
-          RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
-            GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE);
-
-          int page = screen.getPage_();
-          // draw text on the cover; we just want it as an image
-          if (html) {
-            screen.drawText = page < 0;
-          }
-
-          gui.pose().pushPose();
-          screen.renderPages(gui, 0, 0, 0);
-          gui.flush();
-          gui.pose().popPose();
-
-          try (NativeImage image = takeScreenshot(target)) {
-            String pageFormat = page < 0 ? "cover" :  (html ? "clean_" : "page_") + page;
-            Path path = Paths.get(screenshotDir.toString(), pageFormat + ".png");
-
-            if (page == -1) { // the cover is half the width
-              try (NativeImage scaled = new NativeImage(image.format(), width / 2, height, false)) {
-                image.copyRect(scaled, image.getWidth() / 2 - width / 4, 0, 0, 0,
-                  width / 2, height, false, false);
-                scaled.writeToFile(path);
-              } catch (Exception e) {
-                Mantle.logger.error("Failed to save screenshot", e);
-                throw EXPORT_FAIL.create();
-              }
-            } else {
-              image.writeToFile(path);
-            }
-          } catch (Exception e) {
-            Mantle.logger.error("Failed to save screenshot", e);
-            throw EXPORT_FAIL.create();
-          }
-
-          if (html) {
-            File file = Paths.get(htmlDir.toString(), page < 0 ? "index.html" : "page-" + page + ".html").toFile();
-            try (BufferedWriter writer = new BufferedWriter(new FileWriter(file))) {
-              writer.write(page < 0 ? screen.coverToHtml(bookKey, exportTitle, VERSION_FULL, modName) : screen.pageToHtml(bookKey, exportTitle, VERSION_FULL, modName));
-            } catch (IOException e) {
-              Mantle.logger.error("Failed to export HTML", e);
-              throw EXPORT_FAIL.create();
-            }
-          }
-        } while (screen.nextPage());
-
-        // add gallery page
-        if (html) {
-          File file = Paths.get(htmlDir.toString(), "gallery.html").toFile();
-          try (BufferedWriter writer = new BufferedWriter(new FileWriter(file))) {
-            writer.write(galleryHtml(bookKey, exportTitle, modName));
-          } catch (IOException e) {
-            Mantle.logger.error("Failed to export HTML", e);
-            throw EXPORT_FAIL.create();
-          }
+      do {
+        screen.tick();
+        int page = screen.getPage_();
+        File file = Paths.get(htmlDir.toString(), page < 0 ? "index.html" : "page-" + page + ".html").toFile();
+        try (BufferedWriter writer = new BufferedWriter(new FileWriter(file))) {
+          writer.write(page < 0 ? screen.coverToHtml(bookKey, exportTitle, VERSION_FULL, modName) : screen.pageToHtml(bookKey, exportTitle, VERSION_FULL, modName));
+        } catch (IOException e) {
+          Mantle.logger.error("Failed to export HTML", e);
+          throw EXPORT_FAIL.create();
         }
-      } finally {
-        stack.popMatrix();
-        RenderSystem.applyModelViewMatrix();
-        RenderSystem.defaultBlendFunc();
-        target.unbindWrite();
-        target.destroyBuffers();
+      } while (screen.nextPage());
+
+      // add gallery page
+      File file = Paths.get(htmlDir.toString(), "gallery.html").toFile();
+      try (BufferedWriter writer = new BufferedWriter(new FileWriter(file))) {
+        writer.write(galleryHtml(bookKey, exportTitle, modName));
+      } catch (IOException e) {
+        Mantle.logger.error("Failed to export HTML", e);
+        throw EXPORT_FAIL.create();
       }
     } else {
       bookNotFound(book);
       return 1;
     }
 
-    sendFileMessage(screenshotDir, htmlDir);
+    sendMessage(Component.translatable(EXPORT_SUCCESS, GeneratePackHelper.getOutputComponent(htmlDir)));
     return 0;
   }
 
@@ -337,36 +258,15 @@ public class BookCommand {
       "---\n\n";
   }
 
-  /** Send a message to the player linking the directory */
-  private static void sendFileMessage(Path screenshotDir, @Nullable Path htmlDir) {
+  /** Sends a message to the player */
+  private static void sendMessage(Component message) {
     Player player = Minecraft.getInstance().player;
     if (player != null) {
-      Component fileComponent = GeneratePackHelper.getOutputComponent(screenshotDir);
-      if (htmlDir != null) {
-        player.displayClientMessage(Component.translatable(EXPORT_SUCCESS_HTML, fileComponent, GeneratePackHelper.getOutputComponent(htmlDir)), false);
-      } else {
-        player.displayClientMessage(Component.translatable(EXPORT_SUCCESS, fileComponent), false);
-      }
+      player.sendSystemMessage(message);
     }
   }
 
-  /**
-   * Duplicate of {@link net.minecraft.client.Screenshot#takeScreenshot}, but with transparency
-   */
-  private static NativeImage takeScreenshot(RenderTarget pFramebuffer) {
-    int i = pFramebuffer.width;
-    int j = pFramebuffer.height;
-    NativeImage nativeimage = new NativeImage(i, j, false);
-    RenderSystem.bindTexture(pFramebuffer.getColorTextureId());
-    nativeimage.downloadTexture(0, false);
-    nativeimage.flipY();
-    return nativeimage;
-  }
-
-  public static void bookNotFound(ResourceLocation book) {
-    Player player = Minecraft.getInstance().player;
-    if (player != null) {
-      player.displayClientMessage(Component.translatableEscape(BOOK_NOT_FOUND, book).withStyle(ChatFormatting.RED), false);
-    }
+  public static void bookNotFound(Identifier book) {
+    sendMessage(Component.translatableEscape(BOOK_NOT_FOUND, book).withStyle(ChatFormatting.RED));
   }
 }

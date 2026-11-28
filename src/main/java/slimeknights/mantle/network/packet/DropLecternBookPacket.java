@@ -3,6 +3,7 @@ package slimeknights.mantle.network.packet;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.util.Prediction;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -38,7 +39,7 @@ public record DropLecternBookPacket(BlockPos pos) implements ISimplePacket {
           ItemStack book = lecternTe.getBook().copy();
           if (!book.isEmpty()) {
             if (!player.addItem(book)) {
-              player.drop(book, false, false);
+              player.drop(book, false, Prediction.SERVER_ONLY);
             }
 
             lecternTe.clearContent();

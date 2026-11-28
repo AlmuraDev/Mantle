@@ -2,7 +2,7 @@ package slimeknights.mantle.registration.object;
 
 import lombok.Getter;
 import net.minecraft.core.Holder;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.ButtonBlock;
 import net.minecraft.world.level.block.CeilingHangingSignBlock;
@@ -41,7 +41,7 @@ public class WoodBlockObject extends FenceBuildingBlockObject {
   // tags
   private final BlockItemTagKey logTag;
 
-  public WoodBlockObject(ResourceLocation name, WoodType woodType, BuildingBlockObject planks,
+  public WoodBlockObject(Identifier name, WoodType woodType, BuildingBlockObject planks,
                          Holder<Block> log, Holder<Block> strippedLog, Holder<Block> wood, Holder<Block> strippedWood,
                          Holder<Block> fence, Holder<Block> fenceGate, Holder<Block> door, Holder<Block> trapdoor,
                          Holder<Block> pressurePlate, Holder<Block> button,

@@ -1,18 +1,24 @@
 package slimeknights.mantle.block.entity;
 
+import com.mojang.logging.LogUtils;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup.Provider;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.TagValueOutput;
+import net.minecraft.world.level.storage.ValueOutput;
+import org.slf4j.Logger;
 
 import javax.annotation.Nullable;
 
 /** Block entity with additional utilities to make NBT syncing easier. */
 public class MantleBlockEntity extends BlockEntity {
+  private static final Logger LOGGER = LogUtils.getLogger();
 
   public MantleBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
     super(type, pos, state);
@@ -20,12 +26,12 @@ public class MantleBlockEntity extends BlockEntity {
 
   /** Checks if the level is not null and its serverside side */
   public boolean isServerSide() {
-    return this.level != null && !level.isClientSide;
+    return this.level != null && !level.isClientSide();
   }
 
   /** Checks if the level is not null and its client side */
   public boolean isClient() {
-    return this.level != null && level.isClientSide;
+    return this.level != null && level.isClientSide();
   }
 
   /**
@@ -44,7 +50,7 @@ public class MantleBlockEntity extends BlockEntity {
 
   /**
    * If true, this TE syncs when {@link net.minecraft.world.level.Level#blockUpdated(BlockPos, Block) is called
-   * Syncs data from {@link #saveSynced(CompoundTag, Provider) }
+   * Syncs data from {@link #saveSynced(ValueOutput)}
    */
   protected boolean shouldSyncOnUpdate() {
     return false;
@@ -57,23 +63,24 @@ public class MantleBlockEntity extends BlockEntity {
   }
 
   /**
-   * Write to NBT that is synced to the client in {@link #getUpdateTag(Provider)} and in {@link #saveAdditional(CompoundTag, Provider)}
+   * Write data that is synced to the client in {@link #getUpdateTag(Provider)} and saved in {@link #saveAdditional(ValueOutput)}
    *
-   * @param nbt         NBT
-   * @param registries  Registry access for saving
+   * @param output  Output for the data
    */
-  protected void saveSynced(CompoundTag nbt, Provider registries) {}
+  protected void saveSynced(ValueOutput output) {}
 
   @Override
   public CompoundTag getUpdateTag(Provider registries) {
-    CompoundTag nbt = new CompoundTag();
-    saveSynced(nbt, registries);
-    return nbt;
+    try (ProblemReporter.ScopedCollector reporter = new ProblemReporter.ScopedCollector(this.problemPath(), LOGGER)) {
+      TagValueOutput output = TagValueOutput.createWithContext(reporter, registries);
+      saveSynced(output);
+      return output.buildResult();
+    }
   }
 
   @Override
-  public void saveAdditional(CompoundTag nbt, Provider registries) {
-    super.saveAdditional(nbt, registries);
-    saveSynced(nbt, registries);
+  protected void saveAdditional(ValueOutput output) {
+    super.saveAdditional(output);
+    saveSynced(output);
   }
 }

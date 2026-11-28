@@ -5,7 +5,7 @@ import lombok.experimental.Accessors;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.item.BucketItem;
 import net.minecraft.world.item.Item;
@@ -36,13 +36,14 @@ import slimeknights.mantle.registration.object.FluidObject;
 import javax.annotation.Nullable;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
 /** {@link DeferredRegister} solving the nightmare that is registering {@link Fluid} with Minecraft. */
 @SuppressWarnings({"unused", "WeakerAccess"})
 public class FluidDeferredRegister extends DeferredRegister<Fluid> {
-  private final Map<ResourceLocation,DeferredHolder<Fluid,?>> holders = new HashMap<>();
+  private final Map<Identifier,DeferredHolder<Fluid,?>> holders = new HashMap<>();
   protected final DeferredRegister<FluidType> fluidTypes;
   protected final DeferredRegister<Block> blocks;
   protected final DeferredRegister<Item> items;
@@ -78,13 +79,13 @@ public class FluidDeferredRegister extends DeferredRegister<Fluid> {
    * @param name  Name
    * @return  Resource location string
    */
-  protected ResourceLocation resource(String name) {
-    return ResourceLocation.fromNamespaceAndPath(getNamespace(), name);
+  protected Identifier resource(String name) {
+    return Identifier.fromNamespaceAndPath(getNamespace(), name);
   }
 
   @SuppressWarnings("unchecked")
   @Override
-  protected <I extends Fluid> DeferredHolder<Fluid, I> createHolder(ResourceKey<? extends Registry<Fluid>> registryKey, ResourceLocation key) {
+  protected <I extends Fluid> DeferredHolder<Fluid, I> createHolder(ResourceKey<? extends Registry<Fluid>> registryKey, Identifier key) {
     // if the same key is requested multiple times, reuse the instance
     // needed since we have to create the holder for fluids before we can call register due to fluid type weirdness
     // casting is fine as only a single type will actually happen, there are errors in place to prevent multiple registrations
@@ -92,7 +93,7 @@ public class FluidDeferredRegister extends DeferredRegister<Fluid> {
   }
 
   /** Adds an alias for the given fluid and fluid type */
-  public void addAliasWithType(ResourceLocation from, ResourceLocation to, boolean bucket) {
+  public void addAliasWithType(Identifier from, Identifier to, boolean bucket) {
     addAlias(from, to);
     fluidTypes.addAlias(from, to);
     if (bucket) {
@@ -102,7 +103,7 @@ public class FluidDeferredRegister extends DeferredRegister<Fluid> {
   }
 
   /** Adds an alias for the given fluid, flowing fluid, and fluid type */
-  public void addFlowingAlias(ResourceLocation from, ResourceLocation to, boolean bucket) {
+  public void addFlowingAlias(Identifier from, Identifier to, boolean bucket) {
     addAliasWithType(from, to, bucket);
     String flowing = "flowing_";
     addAlias(from.withPrefix(flowing), to.withPrefix(flowing));
@@ -138,7 +139,7 @@ public class FluidDeferredRegister extends DeferredRegister<Fluid> {
 
     private Builder(String name) {
       this.name = name;
-      stillHolder = createHolder(Registries.FLUID, ResourceLocation.fromNamespaceAndPath(getNamespace(), name));
+      stillHolder = createHolder(Registries.FLUID, Identifier.fromNamespaceAndPath(getNamespace(), name));
     }
 
     /** Adds a common tag to the builder */
@@ -170,7 +171,11 @@ public class FluidDeferredRegister extends DeferredRegister<Fluid> {
 
     /* Bucket */
 
-    /** Creates the bucket using the given supplier */
+    /**
+     * Creates the bucket using the given supplier.
+     * The item properties passed to the item must have the item ID set, see {@link RegistrationHelper#itemProps(Identifier, Item.Properties)}.
+     * @see #bucket(Item.Properties, BiFunction)
+     */
     public Builder bucket(Function<Fluid, Item> constructor) {
       if (this.bucket != null) {
         throw new IllegalStateException("Bucket already created for " + name);
@@ -178,15 +183,37 @@ public class FluidDeferredRegister extends DeferredRegister<Fluid> {
       return bucket(items.register(name + "_bucket", () -> constructor.apply(stillHolder.value())));
     }
 
+    /**
+     * Creates the bucket using the given constructor and properties. The registry ID will be set on the properties before calling the constructor.
+     * @param props        Item properties, will have the ID set
+     * @param constructor  Constructor taking the still fluid and the properties
+     * @return  Builder instance
+     */
+    public Builder bucket(Item.Properties props, BiFunction<Fluid, Item.Properties, ? extends Item> constructor) {
+      if (this.bucket != null) {
+        throw new IllegalStateException("Bucket already created for " + name);
+      }
+      return bucket(items.register(name + "_bucket", id -> constructor.apply(stillHolder.value(), RegistrationHelper.itemProps(id, props))));
+    }
+
+    /** Creates the bucket using the given constructor and the default bucket properties. */
+    public Builder bucket(BiFunction<Fluid, Item.Properties, ? extends Item> constructor) {
+      return bucket(RegistrationHelper.bucketProps(), constructor);
+    }
+
     /** Creates the default bucket */
     public Builder bucket() {
-      return bucket(still -> new BucketItem(still, RegistrationHelper.BUCKET_PROPS));
+      return bucket(BucketItem::new);
     }
 
 
     /* Block */
 
-    /** Creates the block form using the given supplier */
+    /**
+     * Creates the block form using the given supplier.
+     * The block properties passed to the block must have the block ID set, see {@link RegistrationHelper#blockProps(Identifier, BlockBehaviour.Properties)}.
+     * @see #block(BlockBehaviour.Properties, BiFunction)
+     */
     public Builder block(Function<FlowingFluid, LiquidBlock> constructor) {
       if (this.block != null) {
         throw new IllegalStateException("Block already created for " + name);
@@ -194,19 +221,32 @@ public class FluidDeferredRegister extends DeferredRegister<Fluid> {
       return block(blocks.register(name + "_fluid", () -> constructor.apply((FlowingFluid) stillHolder.get())));
     }
 
+    /**
+     * Creates the block form using the given constructor and properties. The registry ID will be set on the properties before calling the constructor.
+     * @param props        Block properties, will have the ID set
+     * @param constructor  Constructor taking the still fluid and the properties
+     * @return  Builder instance
+     */
+    public Builder block(BlockBehaviour.Properties props, BiFunction<FlowingFluid, BlockBehaviour.Properties, ? extends LiquidBlock> constructor) {
+      if (this.block != null) {
+        throw new IllegalStateException("Block already created for " + name);
+      }
+      return block(blocks.register(name + "_fluid", id -> constructor.apply((FlowingFluid) stillHolder.get(), RegistrationHelper.blockProps(id, props))));
+    }
+
     /** Creates the default block from the given material and light level */
     public Builder block(MapColor color, int lightLevel) {
-      return block(fluid -> new LiquidBlock(fluid, createProperties(color, lightLevel)));
+      return block(createProperties(color, lightLevel), LiquidBlock::new);
     }
 
     /** Creates a block that lights entities on fire and damages them over time */
     public Builder burningBlock(MapColor color, int lightLevel, int burnTime, float damage) {
-      return block(BurningLiquidBlock.createBurning(color, lightLevel, burnTime, damage));
+      return block(createProperties(color, lightLevel), BurningLiquidBlock.createBurning(burnTime, damage));
     }
 
     /** Creates a block that applies an effect to the target entity */
     public Builder mobEffectBlock(MapColor color, int lightLevel, Supplier<MobEffectInstance> effect) {
-      return block(MobEffectLiquidBlock.createEffect(color, lightLevel, effect));
+      return block(createProperties(color, lightLevel), MobEffectLiquidBlock.createEffect(effect));
     }
 
 
@@ -257,7 +297,7 @@ public class FluidDeferredRegister extends DeferredRegister<Fluid> {
       }
 
       // create props with the suppliers
-      DeferredHolder<Fluid,F> flowingHolder = createHolder(Registries.FLUID, ResourceLocation.fromNamespaceAndPath(getNamespace(), "flowing_" + name));
+      DeferredHolder<Fluid,F> flowingHolder = createHolder(Registries.FLUID, Identifier.fromNamespaceAndPath(getNamespace(), "flowing_" + name));
       Properties props = build(type, stillHolder, flowingHolder);
 
       // create fluids now that we have props
@@ -271,6 +311,6 @@ public class FluidDeferredRegister extends DeferredRegister<Fluid> {
 
   /** Creates properties for a fluid */
   public static BlockBehaviour.Properties createProperties(MapColor color, int lightLevel) {
-    return BlockBehaviour.Properties.of().mapColor(color).replaceable().noCollission().randomTicks().strength(100.0F).lightLevel(state -> lightLevel).pushReaction(PushReaction.DESTROY).noLootTable().liquid().sound(SoundType.EMPTY);
+    return BlockBehaviour.Properties.of().mapColor(color).replaceable().noCollision().randomTicks().strength(100.0F).lightLevel(state -> lightLevel).pushReaction(PushReaction.POPPED).noLootTable().liquid().sound(SoundType.EMPTY);
   }
 }

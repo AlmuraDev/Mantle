@@ -8,7 +8,7 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import slimeknights.mantle.util.typed.TypedMap;
 
 import java.util.Optional;
@@ -32,11 +32,11 @@ public record RegistryHolderLoadable<T>(Registry<T> registry, StreamCodec<Regist
   }
 
   @Override
-  public Holder<T> fromKey(ResourceLocation name, String key, TypedMap context) {
-    Optional<Reference<T>> holder = registry.getHolder(name);
+  public Holder<T> fromKey(Identifier name, String key, TypedMap context) {
+    Optional<Reference<T>> holder = registry.get(name);
     if (holder.isPresent()) {
       return holder.get();
     }
-    throw new JsonSyntaxException("Unable to parse " + key + " as registry " + registry.key().location() + " does not contain ID " + name);
+    throw new JsonSyntaxException("Unable to parse " + key + " as registry " + registry.key().identifier() + " does not contain ID " + name);
   }
 }

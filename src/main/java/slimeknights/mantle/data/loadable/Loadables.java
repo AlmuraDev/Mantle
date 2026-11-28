@@ -9,7 +9,7 @@ import net.minecraft.core.particles.ParticleType;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.damagesource.DamageType;
@@ -36,7 +36,6 @@ import net.neoforged.neoforge.fluids.FluidType;
 import net.neoforged.neoforge.fluids.crafting.FluidIngredient;
 import net.neoforged.neoforge.fluids.crafting.SizedFluidIngredient;
 import net.neoforged.neoforge.registries.NeoForgeRegistries;
-import slimeknights.mantle.client.model.util.ModelHelper;
 import slimeknights.mantle.data.codec.MantleCodecs;
 import slimeknights.mantle.data.loadable.common.CodecLoadable;
 import slimeknights.mantle.data.loadable.primitive.EnumLoadable;
@@ -59,7 +58,7 @@ public class Loadables {
   private Loadables() {}
 
   /** Alias for the resource location loadable as it's a common need */
-  public static final StringLoadable<ResourceLocation> RESOURCE_LOCATION = ResourceLocationLoadable.DEFAULT;
+  public static final StringLoadable<Identifier> RESOURCE_LOCATION = ResourceLocationLoadable.DEFAULT;
   public static final StringLoadable<ItemAbility> ITEM_ABILITY = StringLoadable.NON_EMPTY.map(ItemAbility::get, ItemAbility::name);
   /** @deprecated use {@link #ITEM_ABILITY} */
   @Deprecated(forRemoval = true)
@@ -113,25 +112,26 @@ public class Loadables {
   public static final Loadable<LootPoolEntryContainer> LOOT_ENTRY = new CodecLoadable.Registry<>(LootPoolEntries.CODEC, null);
 
   /* Item Ingredients */
-  /** Loadable for an item ingredient allowing empty. */
+  /** Loadable for an item ingredient. Ingredients can no longer be empty, so this matches {@link #ITEM_INGREDIENT_NONEMPTY}. */
   public static final Loadable<Ingredient> ITEM_INGREDIENT = new CodecLoadable.Registry<>(Ingredient.CODEC, Ingredient.CONTENTS_STREAM_CODEC);
   /** Loadable for an item ingredient disallowing empty. */
-  public static final Loadable<Ingredient> ITEM_INGREDIENT_NONEMPTY = new CodecLoadable.Registry<>(Ingredient.CODEC_NONEMPTY, Ingredient.CONTENTS_STREAM_CODEC);
+  public static final Loadable<Ingredient> ITEM_INGREDIENT_NONEMPTY = new CodecLoadable.Registry<>(Ingredient.CODEC, Ingredient.CONTENTS_STREAM_CODEC);
   /** Loadable for an item ingredient that checks size. */
-  public static final Loadable<SizedIngredient> SIZED_ITEM_INGREDIENT = new CodecLoadable.Registry<>(SizedIngredient.FLAT_CODEC, SizedIngredient.STREAM_CODEC);
+  public static final Loadable<SizedIngredient> SIZED_ITEM_INGREDIENT = new CodecLoadable.Registry<>(SizedIngredient.NESTED_CODEC, SizedIngredient.STREAM_CODEC);
 
   /* Fluid Ingredients */
-  /** Loadable for a fluid ingredient allowing empty. */
+  /** Loadable for a fluid ingredient. Empty fluid ingredients are no longer supported, so this matches {@link #FLUID_INGREDIENT_NONEMPTY}. */
   public static final Loadable<FluidIngredient> FLUID_INGREDIENT = new CodecLoadable.Registry<>(FluidIngredient.CODEC, FluidIngredient.STREAM_CODEC);
   /** Loadable for a fluid ingredient disallowing empty. */
-  public static final Loadable<FluidIngredient> FLUID_INGREDIENT_NONEMPTY = new CodecLoadable.Registry<>(FluidIngredient.CODEC_NON_EMPTY, FluidIngredient.STREAM_CODEC);
+  public static final Loadable<FluidIngredient> FLUID_INGREDIENT_NONEMPTY = new CodecLoadable.Registry<>(FluidIngredient.CODEC, FluidIngredient.STREAM_CODEC);
   /** Loadable for a fluid ingredient that checks size. */
-  public static final Loadable<SizedFluidIngredient> SIZED_FLUID_INGREDIENT = new CodecLoadable.Registry<>(SizedFluidIngredient.FLAT_CODEC, SizedFluidIngredient.STREAM_CODEC);
+  public static final Loadable<SizedFluidIngredient> SIZED_FLUID_INGREDIENT = new CodecLoadable.Registry<>(SizedFluidIngredient.CODEC, SizedFluidIngredient.STREAM_CODEC);
 
 
   /** Loadable for a rotation value, from 0 to 270 */
   public static final Loadable<Integer> ROTATION = new IntLoadable(0, 270, IntNetwork.SHORT).validate((value, error) -> {
-    if (!ModelHelper.checkRotation(value)) {
+    // same check as ModelHelper#checkRotation, inlined as ModelHelper is client only
+    if (value < 0 || value % 90 != 0 || value > 270) {
       throw error.create("Rotation must be 0/90/180/270");
     }
     return value;
@@ -152,7 +152,7 @@ public class Loadables {
 
   /** Creates a resource key loadable */
   public static <T> StringLoadable<ResourceKey<T>> resourceKey(ResourceKey<? extends Registry<T>> registry) {
-    return RESOURCE_LOCATION.map(key -> ResourceKey.create(registry, key), ResourceKey::location);
+    return RESOURCE_LOCATION.map(key -> ResourceKey.create(registry, key), ResourceKey::identifier);
   }
 
   /** Maps a loadable to a variant that disallows a particular value */

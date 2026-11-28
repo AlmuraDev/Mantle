@@ -3,16 +3,18 @@ package slimeknights.mantle.client.book.data.content;
 import lombok.Getter;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.NonNullList;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.CraftingRecipe;
-import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.RecipeHolder;
-import net.minecraft.world.item.crafting.RecipeType;
-import net.minecraft.world.item.crafting.ShapedRecipe;
+import net.minecraft.world.item.crafting.display.RecipeDisplay;
+import net.minecraft.world.item.crafting.display.ShapedCraftingRecipeDisplay;
+import net.minecraft.world.item.crafting.display.ShapelessCraftingRecipeDisplay;
+import net.minecraft.world.item.crafting.display.SlotDisplay;
 import net.minecraft.world.level.Level;
 import org.apache.commons.lang3.StringUtils;
 import slimeknights.mantle.Mantle;
+import slimeknights.mantle.client.ClientRecipes;
 import slimeknights.mantle.client.book.data.BookData;
 import slimeknights.mantle.client.book.data.BookLoadException;
 import slimeknights.mantle.client.book.data.element.ImageData;
@@ -29,12 +31,13 @@ import slimeknights.mantle.util.html.HtmlSerializable;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.List;
 
 import static slimeknights.mantle.client.screen.book.Textures.TEX_CRAFTING;
 
 /** Page showing a crafting table recipe. */
 public class ContentCrafting extends PageContent {
-  public static final ResourceLocation ID = Mantle.getResource("crafting");
+  public static final Identifier ID = Mantle.getResource("crafting");
 
   public static final int TEX_SIZE = 256;
   public static final ImageData IMG_CRAFTING_LARGE = new ImageData(TEX_CRAFTING, 0, 0, 183, 114, TEX_SIZE, TEX_SIZE);
@@ -115,17 +118,39 @@ public class ContentCrafting extends PageContent {
     super.load();
     if (StringUtils.isEmpty(recipe)) return;
 
-    ResourceLocation id = ResourceLocation.tryParse(recipe);
+    Identifier id = Identifier.tryParse(recipe);
     if (id != null) {
 
       Level level = Minecraft.getInstance().level;
       assert level != null;
-      RecipeHolder<CraftingRecipe> recipeHolder = level.getRecipeManager().byKeyTyped(RecipeType.CRAFTING, ResourceLocation.parse(this.recipe));
-      if (recipeHolder != null) {
-        CraftingRecipe recipe = recipeHolder.value();
-        result = IngredientData.getItemStackData(recipe.getResultItem(level.registryAccess()));
+      RecipeHolder<?> recipeHolder = ClientRecipes.byKey(id);
+      if (recipeHolder != null && recipeHolder.value() instanceof CraftingRecipe recipe) {
+        // recipes now describe their contents through displays, find the first crafting display
+        RecipeDisplay display = null;
+        for (RecipeDisplay option : recipe.display()) {
+          if (option instanceof ShapedCraftingRecipeDisplay || option instanceof ShapelessCraftingRecipeDisplay) {
+            display = option;
+            break;
+          }
+        }
+        if (display == null) {
+          throw new BookLoadException("Recipe " + this.recipe + " has no crafting display");
+        }
+        result = IngredientData.getItemStackData(toList(level, display.result()));
 
-        NonNullList<Ingredient> ingredients = recipe.getIngredients();
+        // determine recipe size
+        int width, height;
+        List<SlotDisplay> ingredients;
+        if (display instanceof ShapedCraftingRecipeDisplay shaped) {
+          width = shaped.width();
+          height = shaped.height();
+          ingredients = shaped.ingredients();
+        } else {
+          ingredients = ((ShapelessCraftingRecipeDisplay) display).ingredients();
+          width = ingredients.size() <= 4 ? 2 : 3;
+          height = width;
+        }
+        boolean fitsSmall = width <= 2 && height <= 2;
 
         // find grid size
         int size;
@@ -133,7 +158,7 @@ public class ContentCrafting extends PageContent {
           case "large" -> size = 3;
           case "small" -> size = 2;
           case "auto" -> {
-            if (recipe.canCraftInDimensions(2, 2)) {
+            if (fitsSmall) {
               grid_size = "small";
               size = 2;
             } else {
@@ -144,28 +169,33 @@ public class ContentCrafting extends PageContent {
           default -> throw new BookLoadException("Invalid grid size: " + grid_size);
         }
         // validate grid size
-        if (!recipe.canCraftInDimensions(size, size)) {
+        if (width > size || height > size) {
           throw new BookLoadException("Recipe " + this.recipe + " cannot fit in a " + size + "x" + size + " crafting grid");
         }
 
         // for shaped, each ingredient matches a specific location
-        if (recipe instanceof ShapedRecipe shaped) {
-          grid = new IngredientData[shaped.getHeight()][shaped.getWidth()];
+        if (display instanceof ShapedCraftingRecipeDisplay) {
+          grid = new IngredientData[height][width];
 
           for (int y = 0; y < grid.length; y++) {
             for (int x = 0; x < grid[y].length; x++) {
-              grid[y][x] = IngredientData.getItemStackData(NonNullList.of(ItemStack.EMPTY, ingredients.get(x + y * grid[y].length).getItems()));
+              grid[y][x] = IngredientData.getItemStackData(toList(level, ingredients.get(x + y * grid[y].length)));
             }
           }
         } else {
           // for shapeless, stop when we run out of ingredients
           grid = new IngredientData[size][size];
           for (int i = 0; i < ingredients.size(); i++) {
-            grid[i / size][i % size] = IngredientData.getItemStackData(NonNullList.of(ItemStack.EMPTY, ingredients.get(i).getItems()));
+            grid[i / size][i % size] = IngredientData.getItemStackData(toList(level, ingredients.get(i)));
           }
         }
       }
     }
+  }
+
+  /** Resolves the display into a list of stacks for item data */
+  private static NonNullList<ItemStack> toList(Level level, SlotDisplay display) {
+    return NonNullList.of(ItemStack.EMPTY, ClientRecipes.resolve(level, display).toArray(new ItemStack[0]));
   }
 
   @Override

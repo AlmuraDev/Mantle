@@ -2,7 +2,7 @@ package slimeknights.mantle.registration.holder;
 
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.neoforged.neoforge.registries.DeferredHolder;
@@ -14,7 +14,7 @@ public class DeferredRecipeType<T extends Recipe<?>> extends DeferredHolder<Reci
   }
 
   /** Creates a new instance for the given resource location */
-  public static <T extends Recipe<?>> DeferredRecipeType<T> createType(ResourceLocation key) {
+  public static <T extends Recipe<?>> DeferredRecipeType<T> createType(Identifier key) {
     return createType(ResourceKey.create(Registries.RECIPE_TYPE, key));
   }
 

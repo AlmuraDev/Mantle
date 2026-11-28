@@ -3,7 +3,7 @@ package slimeknights.mantle.registration.deferred;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.MenuType;
 import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
@@ -24,7 +24,7 @@ public class MenuTypeDeferredRegister extends DeferredRegister<MenuType<?>> {
 
   @SuppressWarnings({"RedundantCast", "rawtypes", "unchecked"})
   @Override
-  protected <I extends MenuType<?>> DeferredHolder<MenuType<?>, I> createHolder(ResourceKey<? extends Registry<MenuType<?>>> registryKey, ResourceLocation key) {
+  protected <I extends MenuType<?>> DeferredHolder<MenuType<?>, I> createHolder(ResourceKey<? extends Registry<MenuType<?>>> registryKey, Identifier key) {
     // this should be fine as long as no one uses the raw register and extends menu type
     return (DeferredHolder<MenuType<?>, I>)(DeferredHolder) DeferredMenu.createType(ResourceKey.create(registryKey, key));
   }
@@ -32,7 +32,7 @@ public class MenuTypeDeferredRegister extends DeferredRegister<MenuType<?>> {
   /** @deprecated use {@link #register(String, IContainerFactory)} */
   @Deprecated
   @Override
-  public <I extends MenuType<?>> DeferredHolder<MenuType<?>, I> register(String name, Function<ResourceLocation, ? extends I> func) {
+  public <I extends MenuType<?>> DeferredHolder<MenuType<?>, I> register(String name, Function<Identifier, ? extends I> func) {
     return super.register(name, func);
   }
 

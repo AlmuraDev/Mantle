@@ -1,17 +1,18 @@
 package slimeknights.mantle.fluid;
 
 import com.google.common.collect.Maps;
-import com.mojang.datafixers.util.Pair;
 import it.unimi.dsi.fastutil.shorts.Short2BooleanMap;
 import it.unimi.dsi.fastutil.shorts.Short2BooleanOpenHashMap;
 import it.unimi.dsi.fastutil.shorts.Short2ObjectMap;
 import it.unimi.dsi.fastutil.shorts.Short2ObjectOpenHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.BlockGetter;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.IceBlock;
+import net.minecraft.world.level.block.LiquidBlockContainer;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.material.Fluid;
@@ -42,7 +43,7 @@ public abstract class InvertedFluid extends BaseFlowingFluid {
         float sideHeight = sideFluid.getOwnHeight();
         float deltaHeight = 0.0F;
         if (sideHeight == 0.0F) {
-          if (!level.getBlockState(mutable).blocksMotion()) {
+          if (!level.getBlockState(mutable).is(BlockTags.BLOCKS_FLUID_FLOW)) {
             BlockPos above = mutable.above();
             FluidState aboveFluid = level.getFluidState(above);
             if (this.affectsFlow(aboveFluid)) {
@@ -84,27 +85,75 @@ public abstract class InvertedFluid extends BaseFlowingFluid {
     return !fluid.getType().isSame(this) && (side == Direction.DOWN || !(block.getBlock() instanceof IceBlock) && block.isFaceSturdy(level, neighbor, side));
   }
 
+
+  /* Copies of private vanilla helpers */
+
+  /** Checks if the given block can hold any fluid */
+  private static boolean canHoldAnyFluid(BlockState state) {
+    return state.getBlock() instanceof LiquidBlockContainer || state.is(BlockTags.WASHED_AWAY_BY_FLUIDS);
+  }
+
+  /** Checks if the given block can hold the given fluid */
+  private static boolean canHoldSpecificFluid(BlockGetter level, BlockPos pos, BlockState state, Fluid newFluid) {
+    return !(state.getBlock() instanceof LiquidBlockContainer container) || container.canPlaceLiquid(null, level, pos, state, newFluid);
+  }
+
+  /** Checks if the fluid may pass from the source to the target, ignoring the fluid type */
+  private boolean canMaybePassThrough(BlockGetter level, BlockPos sourcePos, BlockState sourceState, Direction direction, BlockPos testPos, BlockState testState, FluidState testFluidState) {
+    return !this.isSourceBlockOfThisType(testFluidState) && canHoldAnyFluid(testState) && canPassThroughWall(direction, level, sourcePos, sourceState, testPos, testState);
+  }
+
+  /** Checks if the position above the given position is a hole the fluid will rise into */
+  private boolean isWaterHole(BlockGetter level, BlockPos pos, BlockState block, BlockPos spreadPos, BlockState spreadBlock) {
+    // recreation swapping downs for ups
+    return canPassThroughWall(Direction.UP, level, pos, block, spreadPos, spreadBlock)
+      && (spreadBlock.getFluidState().getType().isSame(this) || canHoldFluid(level, spreadPos, spreadBlock, this.getFlowing()));
+  }
+
+  /** Spreads the fluid to the sides */
+  private void spreadToSides(ServerLevel level, BlockPos pos, FluidState fluid, BlockState block) {
+    int neighbor = fluid.getAmount() - this.getDropOff(level);
+    if (fluid.getValue(FALLING)) {
+      neighbor = 7;
+    }
+    if (neighbor > 0) {
+      for (Map.Entry<Direction, FluidState> entry : this.getSpread(level, pos, block).entrySet()) {
+        Direction spread = entry.getKey();
+        BlockPos neighborPos = pos.relative(spread);
+        this.spreadTo(level, neighborPos, level.getBlockState(neighborPos), spread, entry.getValue());
+      }
+    }
+  }
+
+
+  /* Spreading */
+
   @Override
-  protected void spread(Level level, BlockPos pos, FluidState fluid) {
+  protected void spread(ServerLevel level, BlockPos pos, BlockState block, FluidState fluid) {
     // recreation that swaps downs for ups
     if (!fluid.isEmpty()) {
-      BlockState block = level.getBlockState(pos);
       BlockPos above = pos.above();
       BlockState aboveBlock = level.getBlockState(above);
-      FluidState aboveFluid = this.getNewLiquid(level, above, aboveBlock);
-      if (this.canSpreadTo(level, pos, block, Direction.UP, above, aboveBlock, level.getFluidState(above), aboveFluid.getType())) {
-        this.spreadTo(level, above, aboveBlock, Direction.UP, aboveFluid);
-        if (this.sourceNeighborCount(level, pos) >= 3) {
-          this.spreadToSides(level, pos, fluid, block);
+      FluidState aboveFluid = aboveBlock.getFluidState();
+      if (this.canMaybePassThrough(level, pos, block, Direction.UP, above, aboveBlock, aboveFluid)) {
+        FluidState newAboveFluid = this.getNewLiquid(level, above, aboveBlock);
+        Fluid newAboveType = newAboveFluid.getType();
+        if (aboveFluid.canBeReplacedWith(level, above, newAboveType, Direction.UP) && canHoldSpecificFluid(level, above, aboveBlock, newAboveType)) {
+          this.spreadTo(level, above, aboveBlock, Direction.UP, newAboveFluid);
+          if (this.sourceNeighborCount(level, pos) >= 3) {
+            this.spreadToSides(level, pos, fluid, block);
+          }
+          return;
         }
-      } else if (fluid.isSource() || !this.isWaterHole(level, aboveFluid.getType(), pos, block, above, aboveBlock)) {
+      }
+      if (fluid.isSource() || !this.isWaterHole(level, pos, block, above, aboveBlock)) {
         this.spreadToSides(level, pos, fluid, block);
       }
     }
   }
 
   @Override
-  protected FluidState getNewLiquid(Level level, BlockPos pos, BlockState block) {
+  protected FluidState getNewLiquid(ServerLevel level, BlockPos pos, BlockState block) {
     int maxSide = 0;
     int sourceSides = 0;
 
@@ -112,7 +161,7 @@ public abstract class InvertedFluid extends BaseFlowingFluid {
       BlockPos side = pos.relative(direction);
       BlockState sideBlock = level.getBlockState(side);
       FluidState sideFluid = sideBlock.getFluidState();
-      if (sideFluid.getType().isSame(this) && this.canPassThroughWall(direction, level, pos, block, side, sideBlock)) {
+      if (sideFluid.getType().isSame(this) && canPassThroughWall(direction, level, pos, block, side, sideBlock)) {
         if (sideFluid.isSource() && EventHooks.canCreateFluidSource(level, side, sideBlock)) {
           sourceSides++;
         }
@@ -131,93 +180,99 @@ public abstract class InvertedFluid extends BaseFlowingFluid {
     BlockPos below = pos.below();
     BlockState belowBlock = level.getBlockState(below);
     FluidState belowFluid = belowBlock.getFluidState();
-    if (!belowFluid.isEmpty() && belowFluid.getType().isSame(this) && this.canPassThroughWall(Direction.DOWN, level, pos, block, below, belowBlock)) {
+    if (!belowFluid.isEmpty() && belowFluid.getType().isSame(this) && canPassThroughWall(Direction.DOWN, level, pos, block, below, belowBlock)) {
       return this.getFlowing(8, true);
     }
     int newHeight = maxSide - this.getDropOff(level);
     return newHeight <= 0 ? Fluids.EMPTY.defaultFluidState() : this.getFlowing(newHeight, false);
   }
 
+  /** Caches used while finding the spread directions, replacement for the private vanilla spread context */
+  private class InvertedSpreadContext {
+    private final BlockGetter level;
+    private final BlockPos origin;
+    private final Short2ObjectMap<BlockState> stateCache = new Short2ObjectOpenHashMap<>();
+    private final Short2BooleanMap holeCache = new Short2BooleanOpenHashMap();
 
-  @Override
-  protected int getSlopeDistance(LevelReader level, BlockPos spreadPos, int distance, Direction direction, BlockState spreadBlock, BlockPos sourcePos, Short2ObjectMap<Pair<BlockState, FluidState>> stateCache, Short2BooleanMap waterHoleCache) {
-    int minSlope = 1000;
+    private InvertedSpreadContext(BlockGetter level, BlockPos origin) {
+      this.level = level;
+      this.origin = origin;
+    }
 
-    for (Direction horizontal : Direction.Plane.HORIZONTAL) {
-      if (horizontal != direction) {
-        BlockPos side = spreadPos.relative(horizontal);
-        short key = getCacheKey(sourcePos, side);
-        Pair<BlockState, FluidState> state = stateCache.computeIfAbsent(key, (p_284932_) -> {
-          BlockState sideBlock = level.getBlockState(side);
-          return Pair.of(sideBlock, sideBlock.getFluidState());
-        });
-        BlockState sideBlock = state.getFirst();
-        FluidState sideFluid = state.getSecond();
-        Fluid flowing = getFlowing();
-        if (this.canPassThrough(level, flowing, spreadPos, spreadBlock, horizontal, side, sideBlock, sideFluid)) {
-          boolean isWaterHole = waterHoleCache.computeIfAbsent(key, k -> {
-            BlockPos above = side.above();
-            BlockState aboveState = level.getBlockState(above);
-            return this.isWaterHole(level, flowing, side, sideBlock, above, aboveState);
-          });
-          if (isWaterHole) {
-            return distance;
+    private short getCacheKey(BlockPos pos) {
+      int relativeX = pos.getX() - this.origin.getX();
+      int relativeZ = pos.getZ() - this.origin.getZ();
+      return (short)((relativeX + 128 & 0xFF) << 8 | relativeZ + 128 & 0xFF);
+    }
+
+    public BlockState getBlockState(BlockPos pos) {
+      return this.stateCache.computeIfAbsent(getCacheKey(pos), k -> this.level.getBlockState(pos));
+    }
+
+    public boolean isHole(BlockPos pos) {
+      return this.holeCache.computeIfAbsent(getCacheKey(pos), key -> {
+        BlockState state = this.getBlockState(pos);
+        BlockPos above = pos.above();
+        return InvertedFluid.this.isWaterHole(this.level, pos, state, above, this.level.getBlockState(above));
+      });
+    }
+  }
+
+  /** Gets the distance to the nearest hole the fluid can rise into */
+  private int getSlopeDistance(LevelReader level, BlockPos pos, int pass, Direction from, BlockState state, InvertedSpreadContext context) {
+    int lowest = 1000;
+    for (Direction direction : Direction.Plane.HORIZONTAL) {
+      if (direction != from) {
+        BlockPos testPos = pos.relative(direction);
+        BlockState testState = context.getBlockState(testPos);
+        FluidState testFluidState = testState.getFluidState();
+        if (this.canPassThrough(level, this.getFlowing(), pos, state, direction, testPos, testState, testFluidState)) {
+          if (context.isHole(testPos)) {
+            return pass;
           }
-          if (distance < this.getSlopeFindDistance(level)) {
-            int slopeDistance = this.getSlopeDistance(level, side, distance + 1, horizontal.getOpposite(), sideBlock, sourcePos, stateCache, waterHoleCache);
-            if (slopeDistance < minSlope) {
-              minSlope = slopeDistance;
+          if (pass < this.getSlopeFindDistance(level)) {
+            int distance = this.getSlopeDistance(level, testPos, pass + 1, direction.getOpposite(), testState, context);
+            if (distance < lowest) {
+              lowest = distance;
             }
           }
         }
       }
     }
-
-    return minSlope;
+    return lowest;
   }
 
   @Override
-  protected boolean isWaterHole(BlockGetter level, Fluid fluid, BlockPos pos, BlockState block, BlockPos spreadPos, BlockState spreadBlock) {
-    // recreation swapping downs for ups
-    return this.canPassThroughWall(Direction.UP, level, pos, block, spreadPos, spreadBlock)
-      && (spreadBlock.getFluidState().getType().isSame(this) || this.canHoldFluid(level, spreadPos, spreadBlock, fluid));
-  }
+  protected Map<Direction, FluidState> getSpread(ServerLevel level, BlockPos pos, BlockState block) {
+    int lowest = 1000;
+    Map<Direction, FluidState> result = Maps.newEnumMap(Direction.class);
+    InvertedSpreadContext context = null;
 
-  @Override
-  protected Map<Direction, FluidState> getSpread(Level level, BlockPos pos, BlockState block) {
-    int minDistance = 1000;
-    Map<Direction, FluidState> spread = Maps.newEnumMap(Direction.class);
-    Short2ObjectMap<Pair<BlockState, FluidState>> stateCache = new Short2ObjectOpenHashMap<>();
-    Short2BooleanMap waterHoleCache = new Short2BooleanOpenHashMap();
-
-    for(Direction direction : Direction.Plane.HORIZONTAL) {
-      BlockPos side = pos.relative(direction);
-      short key = getCacheKey(pos, side);
-      Pair<BlockState, FluidState> pair = stateCache.computeIfAbsent(key, k -> {
-        BlockState sideBlock = level.getBlockState(side);
-        return Pair.of(sideBlock, sideBlock.getFluidState());
-      });
-      BlockState sideBlock = pair.getFirst();
-      FluidState sideFluid = pair.getSecond();
-      FluidState newFluid = this.getNewLiquid(level, side, sideBlock);
-      if (this.canPassThrough(level, newFluid.getType(), pos, block, direction, side, sideBlock, sideFluid)) {
-        BlockPos above = side.above();
-        boolean isWaterHole = waterHoleCache.computeIfAbsent(key, (p_255612_) -> {
-          BlockState aboveBlock = level.getBlockState(above);
-          return this.isWaterHole(level, this.getFlowing(), side, sideBlock, above, aboveBlock);
-        });
-        int distance = isWaterHole ? 0 : this.getSlopeDistance(level, side, 1, direction.getOpposite(), sideBlock, pos, stateCache, waterHoleCache);
-        if (distance < minDistance) {
-          spread.clear();
-        }
-        if (distance <= minDistance) {
-          spread.put(direction, newFluid);
-          minDistance = distance;
+    for (Direction direction : Direction.Plane.HORIZONTAL) {
+      BlockPos testPos = pos.relative(direction);
+      BlockState testState = level.getBlockState(testPos);
+      FluidState testFluidState = testState.getFluidState();
+      if (this.canMaybePassThrough(level, pos, block, direction, testPos, testState, testFluidState)) {
+        FluidState newFluid = this.getNewLiquid(level, testPos, testState);
+        if (canHoldSpecificFluid(level, testPos, testState, newFluid.getType())) {
+          if (context == null) {
+            context = new InvertedSpreadContext(level, pos);
+          }
+          int distance = context.isHole(testPos) ? 0 : this.getSlopeDistance(level, testPos, 1, direction.getOpposite(), testState, context);
+          if (distance < lowest) {
+            result.clear();
+          }
+          if (distance <= lowest) {
+            if (testFluidState.canBeReplacedWith(level, testPos, newFluid.getType(), direction)) {
+              result.put(direction, newFluid);
+            }
+            lowest = distance;
+          }
         }
       }
     }
 
-    return spread;
+    return result;
   }
 
   public static class Flowing extends InvertedFluid {

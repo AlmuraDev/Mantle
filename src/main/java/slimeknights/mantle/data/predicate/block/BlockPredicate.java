@@ -2,6 +2,7 @@ package slimeknights.mantle.data.predicate.block;
 
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockBehaviour.BlockStateBase;
 import net.minecraft.world.level.block.state.BlockState;
 import slimeknights.mantle.data.loadable.Loadables;
@@ -36,7 +37,7 @@ public interface BlockPredicate extends IJsonPredicate<BlockState> {
   /** Predicate that matches blocks with no harvest tool */
   BlockPredicate REQUIRES_TOOL = simple(BlockStateBase::requiresCorrectToolForDrops);
   /** Predicate matching blocks that block motion */
-  BlockPredicate BLOCKS_MOTION = simple(BlockStateBase::blocksMotion);
+  BlockPredicate BLOCKS_MOTION = simple(state -> !state.is(Blocks.COBWEB) && !state.is(Blocks.BAMBOO_SAPLING) && state.isSolid());
   /** Predicate matching blocks that can be replaced when placing blocks */
   BlockPredicate CAN_BE_REPLACED = simple(BlockStateBase::canBeReplaced);
 

@@ -8,19 +8,30 @@ import mezz.jei.api.gui.ingredient.ICraftingGridHelper;
 import mezz.jei.api.recipe.IFocusGroup;
 import mezz.jei.api.recipe.RecipeIngredientRole;
 import mezz.jei.api.recipe.category.extensions.vanilla.crafting.ICraftingCategoryExtension;
+import net.minecraft.client.Minecraft;
+import net.minecraft.util.context.ContextMap;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.display.SlotDisplay;
+import net.minecraft.world.item.crafting.display.SlotDisplayContext;
 import slimeknights.mantle.Mantle;
 import slimeknights.mantle.recipe.crafting.retextured.ShapedRetexturedRecipe;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Stream;
 
 /**
  * JEI crafting extension to properly show, animate, and focus {@link ShapedRetexturedRecipe} instances
  */
 public class RetexturableRecipeExtension implements ICraftingCategoryExtension<ShapedRetexturedRecipe> {
+  @Override
+  public List<SlotDisplay> getIngredients(RecipeHolder<ShapedRetexturedRecipe> recipeHolder) {
+    return recipeHolder.value().getIngredients().stream().map(Ingredient::optionalIngredientToDisplay).toList();
+  }
+
   @Override
   public int getWidth(RecipeHolder<ShapedRetexturedRecipe> recipeHolder) {
     return recipeHolder.value().getWidth();
@@ -39,7 +50,8 @@ public class RetexturableRecipeExtension implements ICraftingCategoryExtension<S
     builder.addInvisibleIngredients(RecipeIngredientRole.OUTPUT).addItemStack(recipe.getPlainOutput());
 
     // add the itemstacks to the grid
-    List<List<ItemStack>> inputStacks = recipe.getIngredients().stream().map(ingredient -> List.of(ingredient.getItems())).toList();
+    ContextMap context = SlotDisplayContext.fromLevel(Objects.requireNonNull(Minecraft.getInstance().level));
+    List<List<ItemStack>> inputStacks = getIngredients(recipeHolder).stream().map(display -> display.resolveForStacks(context)).toList();
     int width = recipe.getWidth();
     int height = recipe.getHeight();
     List<IRecipeSlotBuilder> inputs = craftingGridHelper.createAndSetInputs(builder, VanillaTypes.ITEM_STACK, inputStacks, recipe.getWidth(), recipe.getHeight());

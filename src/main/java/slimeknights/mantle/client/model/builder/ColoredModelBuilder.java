@@ -1,10 +1,8 @@
 package slimeknights.mantle.client.model.builder;
 
 import com.google.gson.JsonObject;
-import net.minecraft.resources.ResourceLocation;
-import net.neoforged.neoforge.client.model.generators.CustomLoaderBuilder;
-import net.neoforged.neoforge.client.model.generators.ModelBuilder;
-import net.neoforged.neoforge.common.data.ExistingFileHelper;
+import net.minecraft.resources.Identifier;
+import net.neoforged.neoforge.client.model.generators.template.CustomLoaderBuilder;
 import slimeknights.mantle.client.model.util.ColoredBlockModel;
 import slimeknights.mantle.client.model.util.ColoredBlockModel.ColorData;
 
@@ -13,34 +11,45 @@ import java.util.List;
 
 /**
  * Builder for {@link ColoredBlockModel}, used as a base for other model builders.
- * @param <T>  Builder type
+ * Use with {@link net.neoforged.neoforge.client.model.generators.template.ExtendedModelTemplateBuilder#customLoader(java.util.function.Supplier, java.util.function.Consumer)}.
  */
 @SuppressWarnings("unused")  // API
-public class ColoredModelBuilder<T extends ModelBuilder<T>> extends CustomLoaderBuilder<T> {
+public class ColoredModelBuilder extends CustomLoaderBuilder {
   private final List<ColorData> colors = new ArrayList<>();
 
-  public ColoredModelBuilder(T parent, ExistingFileHelper existingFileHelper) {
-    this(ColoredBlockModel.ID, parent, existingFileHelper, true);
+  public ColoredModelBuilder() {
+    this(ColoredBlockModel.ID, true);
   }
 
-  protected ColoredModelBuilder(ResourceLocation loaderId, T parent, ExistingFileHelper existingFileHelper, boolean allowInlineElements) {
-    super(loaderId, parent, existingFileHelper, allowInlineElements);
+  protected ColoredModelBuilder(Identifier loaderId, boolean allowInlineElements) {
+    super(loaderId, allowInlineElements);
   }
 
   /** Adds a full color data for the next element */
-  public ColoredModelBuilder<T> colorData(ColorData data) {
+  public ColoredModelBuilder colorData(ColorData data) {
     colors.add(data);
     return this;
   }
 
   /** Sets the color for the next element */
-  public ColoredModelBuilder<T> color(int color) {
+  public ColoredModelBuilder color(int color) {
     return colorData(new ColorData(color, -1, null));
   }
 
   /** Sets the luminosity for the next element */
-  public ColoredModelBuilder<T> luminosity(int luminosity) {
+  public ColoredModelBuilder luminosity(int luminosity) {
     return colorData(new ColorData(-1, luminosity, null));
+  }
+
+  /** Copies the color data from this builder into the given builder */
+  protected <B extends ColoredModelBuilder> B copyColors(B builder) {
+    ((ColoredModelBuilder)builder).colors.addAll(this.colors);
+    return builder;
+  }
+
+  @Override
+  protected CustomLoaderBuilder copyInternal() {
+    return copyColors(new ColoredModelBuilder(loaderId, allowInlineElements));
   }
 
   @Override

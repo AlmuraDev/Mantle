@@ -3,11 +3,12 @@ package slimeknights.mantle.registration.deferred;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
 import net.neoforged.neoforge.registries.DeferredItem;
 import slimeknights.mantle.item.tooltip.FixedTooltipItem;
 import slimeknights.mantle.item.tooltip.OptionalTooltipItem;
+import slimeknights.mantle.registration.RegistrationHelper;
 
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -23,7 +24,7 @@ public class ItemDeferredRegister extends EnumDeferredRegister<Item> {
   }
 
   @Override
-  protected <I extends Item> DeferredItem<I> createHolder(ResourceKey<? extends Registry<Item>> registryKey, ResourceLocation key) {
+  protected <I extends Item> DeferredItem<I> createHolder(ResourceKey<? extends Registry<Item>> registryKey, Identifier key) {
     return DeferredItem.createItem(ResourceKey.create(registryKey, key));
   }
 
@@ -35,7 +36,7 @@ public class ItemDeferredRegister extends EnumDeferredRegister<Item> {
    */
   @SuppressWarnings("unchecked")
   @Override
-  public <I extends Item> DeferredItem<I> register(String name, Function<ResourceLocation, ? extends I> item) {
+  public <I extends Item> DeferredItem<I> register(String name, Function<Identifier, ? extends I> item) {
     return (DeferredItem<I>) super.register(name, item);
   }
 
@@ -52,13 +53,34 @@ public class ItemDeferredRegister extends EnumDeferredRegister<Item> {
   }
 
   /**
+   * Adds a new item to the list to be registered, using the given constructor and properties. The properties will have the item ID set.
+   * @param name         Item name
+   * @param constructor  Item constructor
+   * @param props        Item properties
+   * @return  Item registry object
+   */
+  public <I extends Item> DeferredItem<I> registerItem(String name, Function<Item.Properties, ? extends I> constructor, Item.Properties props) {
+    return register(name, id -> constructor.apply(RegistrationHelper.itemProps(id, props)));
+  }
+
+  /**
+   * Adds a new item to the list to be registered, using the given constructor and new properties. The properties will have the item ID set.
+   * @param name         Item name
+   * @param constructor  Item constructor
+   * @return  Item registry object
+   */
+  public <I extends Item> DeferredItem<I> registerItem(String name, Function<Item.Properties, ? extends I> constructor) {
+    return registerItem(name, constructor, new Item.Properties());
+  }
+
+  /**
    * Adds a new item to the list to be registered, based on the given item properties
    * @param name   Item name
    * @param props  Item properties
    * @return  Item registry object
    */
   public DeferredItem<Item> register(String name, Item.Properties props) {
-    return register(name, () -> new Item(props));
+    return registerItem(name, Item::new, props);
   }
 
   /**
@@ -77,7 +99,7 @@ public class ItemDeferredRegister extends EnumDeferredRegister<Item> {
    * @return  Item registry object
    */
   public DeferredItem<Item> registerOptionalTooltip(String name, Item.Properties props) {
-    return register(name, () -> new OptionalTooltipItem(props));
+    return registerItem(name, OptionalTooltipItem::new, props);
   }
 
   /**
@@ -96,7 +118,7 @@ public class ItemDeferredRegister extends EnumDeferredRegister<Item> {
    * @return  Item registry object
    */
   public DeferredItem<Item> registerFixedTooltip(String name, Item.Properties props) {
-    return register(name, id -> FixedTooltipItem.fromId(id, props));
+    return register(name, id -> FixedTooltipItem.fromId(id, RegistrationHelper.itemProps(id, props)));
   }
 
   /**

@@ -4,7 +4,9 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 import slimeknights.mantle.data.registry.GenericLoaderRegistry;
 import slimeknights.mantle.data.registry.GenericLoaderRegistry.IHaveLoader;
 import slimeknights.mantle.fluid.FluidTransferHelper;
@@ -35,10 +37,24 @@ public interface IFluidContainerTransfer extends IHaveLoader {
    * @param fluid      Current fluid the handler allows draining. Does not mean the handler may not accept other fluids
    * @param handler    Handler either receiving or giving fluid
    * @param direction  Determines whether to try and fill or empty the container
+   * @param transaction  Transaction for the changes to the handler. If null, changes are made immediately in a new root transaction
    * @return  container after the transfer and the fluid transferred, null if the transfer failed
    */
   @Nullable
-  TransferResult transfer(ItemStack stack, FluidStack fluid, IFluidHandler handler, TransferDirection direction);
+  TransferResult transfer(ItemStack stack, FluidStack fluid, ResourceHandler<FluidResource> handler, TransferDirection direction, @Nullable TransactionContext transaction);
+
+  /**
+   * Performs the actual transfer into or out of the handler, applying the changes immediately.
+   * @param stack      Stack to transfer
+   * @param fluid      Current fluid the handler allows draining. Does not mean the handler may not accept other fluids
+   * @param handler    Handler either receiving or giving fluid
+   * @param direction  Determines whether to try and fill or empty the container
+   * @return  container after the transfer and the fluid transferred, null if the transfer failed
+   */
+  @Nullable
+  default TransferResult transfer(ItemStack stack, FluidStack fluid, ResourceHandler<FluidResource> handler, TransferDirection direction) {
+    return transfer(stack, fluid, handler, direction, null);
+  }
 
   /**
    * Result after transferring a fluid

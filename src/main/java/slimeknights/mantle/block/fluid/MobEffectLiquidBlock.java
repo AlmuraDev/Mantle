@@ -3,18 +3,18 @@ package slimeknights.mantle.block.fluid;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.InsideBlockEffectApplier;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.LiquidBlock;
+import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FlowingFluid;
-import net.minecraft.world.level.material.MapColor;
-import slimeknights.mantle.registration.deferred.FluidDeferredRegister;
 
-import java.util.function.Function;
+import java.util.function.BiFunction;
 import java.util.function.Supplier;
 
-/** Liquid block setting the entity on fire */
+/** Liquid block applying a mob effect to entities inside */
 public class MobEffectLiquidBlock extends LiquidBlock {
   private final Supplier<MobEffectInstance> effect;
   public MobEffectLiquidBlock(FlowingFluid fluid, Properties properties, Supplier<MobEffectInstance> effect) {
@@ -23,16 +23,18 @@ public class MobEffectLiquidBlock extends LiquidBlock {
   }
 
   @Override
-  public void entityInside(BlockState state, Level level, BlockPos pos, Entity entity) {
+  protected void entityInside(BlockState state, Level level, BlockPos pos, Entity entity, InsideBlockEffectApplier effectApplier, boolean isPrecise) {
     if (entity.getFluidTypeHeight(fluid.getFluidType()) > 0 && entity instanceof LivingEntity living) {
-      MobEffectInstance effect = this.effect.get();
-      effect.getCures().clear();;
-      living.addEffect(effect);
+      living.addEffect(effect.get());
     }
   }
 
-  /** Creates a new block supplier */
-  public static Function<FlowingFluid, LiquidBlock> createEffect(MapColor color, int lightLevel, Supplier<MobEffectInstance> effect) {
-    return fluid -> new MobEffectLiquidBlock(fluid, FluidDeferredRegister.createProperties(color, lightLevel), effect);
+  /**
+   * Creates a new block constructor for use in {@link slimeknights.mantle.registration.deferred.FluidDeferredRegister.Builder#block(BlockBehaviour.Properties, BiFunction)}
+   * @param effect  Effect to apply to entities in the fluid
+   * @return  Block constructor
+   */
+  public static BiFunction<FlowingFluid, BlockBehaviour.Properties, LiquidBlock> createEffect(Supplier<MobEffectInstance> effect) {
+    return (fluid, props) -> new MobEffectLiquidBlock(fluid, props, effect);
   }
 }

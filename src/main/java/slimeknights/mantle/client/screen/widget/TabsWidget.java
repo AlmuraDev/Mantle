@@ -1,7 +1,8 @@
 package slimeknights.mantle.client.screen.widget;
 
 import com.google.common.collect.Lists;
-import net.minecraft.client.gui.GuiGraphics;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.world.item.ItemStack;
 import slimeknights.mantle.client.screen.MultiModuleScreen;
 import slimeknights.mantle.client.screen.element.ScreenElement;
@@ -51,7 +52,7 @@ public class TabsWidget extends Widget {
 
   @Override
   public void handleMouseClicked(int mouseX, int mouseY, int mouseButton) {
-    if (mouseButton == 0) {
+    if (mouseButton == InputConstants.MOUSE_BUTTON_LEFT) {
       this.leftMouseDown = true;
     }
   }
@@ -109,7 +110,7 @@ public class TabsWidget extends Widget {
   }
 
   @Override
-  public void draw(GuiGraphics graphics) {
+  public void draw(GuiGraphicsExtractor graphics) {
     int y = this.yPos + this.yOffset;
     for (int i = 0; i < this.icons.size(); i++) {
       int x = this.xPos + i * this.tab[0].width();
@@ -140,7 +141,7 @@ public class TabsWidget extends Widget {
 
       ItemStack icon = this.icons.get(i);
       if (icon != null) {
-        graphics.renderItem(icon, x + (actualTab.width() - 16) / 2, y + (actualTab.height() - 16) / 2);
+        graphics.item(icon, x + (actualTab.width() - 16) / 2, y + (actualTab.height() - 16) / 2);
       }
     }
   }

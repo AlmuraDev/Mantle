@@ -6,9 +6,11 @@ import lombok.experimental.Accessors;
 import net.minecraft.data.recipes.RecipeBuilder;
 import net.minecraft.data.recipes.RecipeCategory;
 import net.minecraft.data.recipes.RecipeOutput;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.CraftingBookCategory;
+import net.minecraft.world.item.crafting.Recipe;
 import slimeknights.mantle.data.loadable.Loadables;
 import slimeknights.mantle.recipe.data.AbstractRecipeBuilder;
 
@@ -20,9 +22,14 @@ public abstract class CraftingExtensionBuilder<T extends CraftingExtensionBuilde
   protected final ItemStack result;
   protected RecipeCategory category = RecipeCategory.MISC;
 
-  @Override
+  /** Gets the result item */
   public Item getResult() {
     return result.getItem();
+  }
+
+  @Override
+  public ResourceKey<Recipe<?>> defaultId() {
+    return recipeKey(Loadables.ITEM.getKey(getResult()));
   }
 
   /** Sets the category for this recipe. */
@@ -33,11 +40,16 @@ public abstract class CraftingExtensionBuilder<T extends CraftingExtensionBuilde
 
   /** Gets the crafting book category for this builder's category. */
   protected CraftingBookCategory getBookCategory() {
-    return RecipeBuilder.determineBookCategory(category);
+    return RecipeBuilder.determineCraftingBookCategory(category);
   }
 
   @Override
   public void save(RecipeOutput output) {
     save(output, Loadables.ITEM.getKey(getResult()));
+  }
+
+  @Override
+  public void save(RecipeOutput output, ResourceKey<Recipe<?>> key) {
+    save(output, key.identifier());
   }
 }

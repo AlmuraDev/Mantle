@@ -8,6 +8,7 @@ import mezz.jei.api.helpers.IGuiHelper;
 import mezz.jei.api.helpers.IPlatformFluidHelper;
 import mezz.jei.api.ingredients.subtypes.UidContext;
 import mezz.jei.api.neoforge.NeoForgeTypes;
+import mezz.jei.api.recipe.types.IRecipeType;
 import mezz.jei.api.registration.IGuiHandlerRegistration;
 import mezz.jei.api.registration.IModIngredientRegistration;
 import mezz.jei.api.registration.IRecipeCategoryRegistration;
@@ -20,18 +21,19 @@ import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeInput;
-import net.minecraft.world.item.crafting.RecipeManager;
+import net.minecraft.world.item.crafting.RecipeMap;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.FluidType;
 import org.jetbrains.annotations.ApiStatus.Internal;
 import slimeknights.mantle.Mantle;
+import slimeknights.mantle.client.ClientRecipes;
 import slimeknights.mantle.client.screen.MultiModuleScreen;
 import slimeknights.mantle.config.Config;
 import slimeknights.mantle.fluid.MantleFluids;
@@ -56,7 +58,7 @@ import java.util.List;
 @JeiPlugin
 public class JEIPlugin implements IModPlugin {
   @Override
-  public ResourceLocation getPluginUid() {
+  public Identifier getPluginUid() {
     return Mantle.getResource("jei");
   }
 
@@ -80,7 +82,7 @@ public class JEIPlugin implements IModPlugin {
   }
 
   /** Expands multirecipes for the given vanilla type into the given JEI category. */
-  private static <C extends RecipeInput, V extends Recipe<C>> void addMultiRecipes(IRecipeRegistration registration, HolderLookup.Provider provider, RecipeManager manager, RecipeType<V> vanillaType, mezz.jei.api.recipe.RecipeType<RecipeHolder<V>> jeiType) {
+  private static <C extends RecipeInput, V extends Recipe<C>> void addMultiRecipes(IRecipeRegistration registration, HolderLookup.Provider provider, RecipeMap manager, RecipeType<V> vanillaType, IRecipeType<RecipeHolder<V>> jeiType) {
     List<RecipeHolder<V>> recipes = MultiRecipeHolder.getVanillaRecipes(provider, manager, vanillaType).toList();
     if (!recipes.isEmpty()) {
       registration.addRecipes(jeiType, recipes);
@@ -101,7 +103,8 @@ public class JEIPlugin implements IModPlugin {
     Level level = Minecraft.getInstance().level;
     assert level != null;
     RegistryAccess access = level.registryAccess();
-    RecipeManager manager = level.getRecipeManager();
+    // recipes are not synced to the client by default, so use the recipes the client knows about
+    RecipeMap manager = ClientRecipes.getRecipeMap();
     addMultiRecipes(registration, access, manager, RecipeType.CRAFTING, RecipeTypes.CRAFTING);
     addMultiRecipes(registration, access, manager, RecipeType.SMELTING, RecipeTypes.SMELTING);
     addMultiRecipes(registration, access, manager, RecipeType.SMOKING, RecipeTypes.SMOKING);
@@ -137,7 +140,7 @@ public class JEIPlugin implements IModPlugin {
       // if requested, show potions with each variant data
       if (Config.SHOW_POTION_FLUID_IN_JEI.getAsBoolean()) {
         jeiRuntime.getIngredientManager().addIngredientsAtRuntime(NeoForgeTypes.FLUID_STACK,
-          BuiltInRegistries.POTION.holders()
+          BuiltInRegistries.POTION.listElements()
             .filter(holder -> !holder.equals(Potions.WATER))
             .map(holder -> PotionFluidType.potionFluid(holder, FluidType.BUCKET_VOLUME))
             .toList());

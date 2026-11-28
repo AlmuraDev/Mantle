@@ -4,7 +4,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.Setter;
 import lombok.experimental.Accessors;
 import net.minecraft.data.recipes.RecipeOutput;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.crafting.Recipe;
 import slimeknights.mantle.recipe.helper.SimpleRecipeSerializer;
 
@@ -29,7 +29,7 @@ public class SimpleRecipeBuilder extends AbstractRecipeBuilder<SimpleRecipeBuild
   }
 
   @Override
-  public void save(RecipeOutput output, ResourceLocation id) {
-    output.accept(id, recipe, buildOptionalAdvancement(output, id, folder));
+  public void save(RecipeOutput output, Identifier id) {
+    output.accept(recipeKey(id), recipe, buildOptionalAdvancement(output, id, folder));
   }
 }

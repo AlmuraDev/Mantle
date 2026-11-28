@@ -31,10 +31,8 @@ import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.FluidType;
 import net.neoforged.neoforge.fluids.RegisterCauldronFluidContentEvent;
 import slimeknights.mantle.Mantle;
-import slimeknights.mantle.block.fluid.MobEffectLiquidBlock;
 import slimeknights.mantle.config.Config;
 import slimeknights.mantle.item.ConstantFluidHandlerItem;
-import slimeknights.mantle.registration.RegistrationHelper;
 import slimeknights.mantle.registration.deferred.FluidDeferredRegister;
 import slimeknights.mantle.registration.object.FlowingFluidObject;
 import slimeknights.mantle.registration.object.FluidObject;
@@ -73,7 +71,7 @@ public class MantleFluids {
     .descriptionId("item.minecraft.potion.effect.empty").temperature(315)
     .sound(SoundActions.BUCKET_FILL, SoundEvents.BOTTLE_FILL)
     .sound(SoundActions.BUCKET_EMPTY, SoundEvents.BOTTLE_EMPTY)
-  )).bucket(fluid -> new PotionBucketItem(fluid, RegistrationHelper.BUCKET_PROPS)).commonTag().unplacable();
+  )).bucket(PotionBucketItem::new).commonTag().unplacable();
 
   /** Powder snow fluid for {@link Items#POWDER_SNOW_BUCKET}. Use {@link #registerPowderSnow(IEventBus)} to enable. */
   public static final FluidObject<UnplaceableFluid> powderSnow = POWDER_SNOW_REGISTER.register("powder_snow").bucket(() -> Items.POWDER_SNOW_BUCKET).type(mantle("powder_snow")
@@ -87,7 +85,7 @@ public class MantleFluids {
     .sound(SoundActions.BUCKET_FILL, SoundEvents.HONEY_BLOCK_BREAK)
     .sound(SoundActions.BUCKET_EMPTY, SoundEvents.HONEY_BLOCK_PLACE)
     .temperature(301).motionScale(0.002).canExtinguish(true)
-  ).tickRate(50).bucket().block(MobEffectLiquidBlock.createEffect(MapColor.COLOR_ORANGE, 0, () -> new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 5*20, 1))).commonTag().flowing();
+  ).tickRate(50).bucket().mobEffectBlock(MapColor.COLOR_ORANGE, 0, () -> new MobEffectInstance(MobEffects.SLOWNESS, 5*20, 1)).commonTag().flowing();
 
   /** Beetroot soup fluid for {@link Items#BEETROOT_SOUP}. Use {@link #registerStew(IEventBus)} to enable. */
   public static FlowingFluidObject<BaseFlowingFluid> beetrootSoup = STEW_REGISTER.register("beetroot_soup").type(mantle("beetroot_soup")).bucket().block(MapColor.COLOR_RED, 0).commonTag().flowing();
@@ -176,11 +174,11 @@ public class MantleFluids {
   @SubscribeEvent
   static void registerCapabilities(RegisterCapabilitiesEvent event) {
     if (potion.isBound()) {
-      event.registerItem(Capabilities.FluidHandler.ITEM, (stack, context) -> new PotionBucketItem.PotionBucketWrapper(potion.get(), stack), potion.asItem());
+      event.registerItem(Capabilities.Fluid.ITEM, (stack, access) -> new PotionBucketItem.PotionBucketWrapper(potion.get(), access), potion.asItem());
     }
     // powder snow adds a capability to the vanilla powder snow bucket
     if (powderSnow.isBound() && Config.POWDER_SNOW_BUCKET.getAsBoolean()) {
-      event.registerItem(Capabilities.FluidHandler.ITEM, (stack, context) -> new ConstantFluidHandlerItem(new FluidStack(powderSnow.get(), FluidType.BUCKET_VOLUME), stack), powderSnow.asItem());
+      event.registerItem(Capabilities.Fluid.ITEM, (stack, access) -> new ConstantFluidHandlerItem(new FluidStack(powderSnow.get(), FluidType.BUCKET_VOLUME), access), powderSnow.asItem());
     }
   }
 
@@ -199,7 +197,7 @@ public class MantleFluids {
   @SubscribeEvent
   static void addCreativeTabs(BuildCreativeModeTabContentsEvent event) {
     if (event.getTabKey() == CreativeModeTabs.FOOD_AND_DRINKS && potion.isBound()) {
-      BuiltInRegistries.POTION.holders()
+      BuiltInRegistries.POTION.listElements()
         .filter(potion -> !potion.equals(Potions.WATER))
         .forEachOrdered(holder -> event.accept(PotionFluidType.potionBucket(holder)));
     }

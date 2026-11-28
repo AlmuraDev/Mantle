@@ -9,8 +9,9 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.LevelAccessor;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.ScheduledTickAccess;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Mirror;
@@ -22,7 +23,9 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
+import net.neoforged.neoforge.transfer.fluid.FluidUtil;
 import slimeknights.mantle.Mantle;
 import slimeknights.mantle.util.TranslationHelper;
 
@@ -67,15 +70,16 @@ public class GaugeBlock extends Block {
     // display adjacent tank contents
     if (!world.isClientSide()) {
       Direction side = state.getValue(FACING);
-      IFluidHandler handler = world.getCapability(Capabilities.FluidHandler.BLOCK, pos.relative(side.getOpposite()), side);
-      if (handler != null && handler.getTanks() > 0) {
-        FluidStack fluid = handler.getFluidInTank(0);
+      ResourceHandler<FluidResource> handler = world.getCapability(Capabilities.Fluid.BLOCK, pos.relative(side.getOpposite()), side);
+      if (handler != null && handler.size() > 0) {
+        FluidStack fluid = FluidUtil.getStack(handler, 0);
+        int capacity = handler.getCapacityAsInt(0, handler.getResource(0));
         if (fluid.isEmpty()) {
           // show simple empty message if gauge amount is hidden
-          player.displayClientMessage(formatCapacity(handler.getTankCapacity(0)), true);
+          player.sendOverlayMessage(formatCapacity(capacity));
         } else {
-          Component contents = Component.translatable(CONTENTS_FORMAT, COMMA_FORMAT.format(fluid.getAmount()), COMMA_FORMAT.format(handler.getTankCapacity(0)), fluid.getHoverName());
-          player.displayClientMessage(Component.translatable(CONTENTS_KEY, contents), true);
+          Component contents = Component.translatable(CONTENTS_FORMAT, COMMA_FORMAT.format(fluid.getAmount()), COMMA_FORMAT.format(capacity), fluid.getHoverName());
+          player.sendOverlayMessage(Component.translatable(CONTENTS_KEY, contents));
         }
       }
     }
@@ -95,7 +99,7 @@ public class GaugeBlock extends Block {
   public boolean canSurvive(BlockState state, LevelReader world, BlockPos pos) {
     if (world instanceof Level level) {
       Direction direction = state.getValue(FACING);
-      return level.getCapability(Capabilities.FluidHandler.BLOCK, pos.relative(direction.getOpposite()), direction) != null;
+      return level.getCapability(Capabilities.Fluid.BLOCK, pos.relative(direction.getOpposite()), direction) != null;
     }
     // no capability access? just say we survive
     return true;
@@ -119,8 +123,8 @@ public class GaugeBlock extends Block {
   }
 
   @Override
-  public BlockState updateShape(BlockState state, Direction facing, BlockState facingState, LevelAccessor worldIn, BlockPos currentPos, BlockPos facingPos) {
-    return facing.getOpposite() == state.getValue(FACING) && !state.canSurvive(worldIn, currentPos) ? Blocks.AIR.defaultBlockState() : state;
+  protected BlockState updateShape(BlockState state, LevelReader level, ScheduledTickAccess ticks, BlockPos currentPos, Direction facing, BlockPos facingPos, BlockState facingState, RandomSource random) {
+    return facing.getOpposite() == state.getValue(FACING) && !state.canSurvive(level, currentPos) ? Blocks.AIR.defaultBlockState() : state;
   }
 
   @Override

@@ -3,12 +3,16 @@ package slimeknights.mantle.fluid.transfer;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonSyntaxException;
+import com.mojang.serialization.JsonOps;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.resources.FileToIdConverter;
 import net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener;
+import net.minecraft.server.packs.resources.SimplePreparableReloadListener;
+import net.minecraft.util.ExtraCodecs;
 import net.minecraft.util.GsonHelper;
 import net.minecraft.util.profiling.ProfilerFiller;
 import net.minecraft.world.item.Item;
@@ -16,7 +20,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ItemLike;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.conditions.ICondition;
-import net.neoforged.neoforge.event.AddReloadListenerEvent;
+import net.neoforged.neoforge.event.AddServerReloadListenersEvent;
 import net.neoforged.neoforge.event.OnDatapackSyncEvent;
 import net.neoforged.neoforge.fluids.FluidStack;
 import org.jetbrains.annotations.ApiStatus.Internal;
@@ -30,6 +34,7 @@ import slimeknights.mantle.util.typed.TypedMap;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
@@ -37,7 +42,7 @@ import java.util.Set;
 import java.util.function.Consumer;
 
 /** Logic for filling and emptying fluid containers that are not fluid handlers */
-public class FluidContainerTransferManager extends SimpleJsonResourceReloadListener {
+public class FluidContainerTransferManager extends SimplePreparableReloadListener<Map<Identifier,JsonElement>> {
   /** Folder for saving the logic */
   public static final String FOLDER = "mantle/fluid_transfer";
   /** Singleton instance of the manager */
@@ -51,9 +56,12 @@ public class FluidContainerTransferManager extends SimpleJsonResourceReloadListe
   @Nullable
   private Set<Item> containerItems = Collections.emptySet();
 
-  private FluidContainerTransferManager() {
-    super(JsonHelper.DEFAULT_GSON, FOLDER);
-  }
+  /** Lister for finding JSON files */
+  private static final FileToIdConverter LISTER = FileToIdConverter.json(FOLDER);
+  /** Key for the reload listener */
+  public static final Identifier LISTENER_KEY = Mantle.getResource("fluid_container_transfer");
+
+  private FluidContainerTransferManager() {}
 
   /** Lazily initializes the set of container items */
   protected Set<Item> getContainerItems() {
@@ -70,18 +78,23 @@ public class FluidContainerTransferManager extends SimpleJsonResourceReloadListe
 
   /** For internal use only */
   public void init() {
-    NeoForge.EVENT_BUS.addListener(AddReloadListenerEvent.class, e -> e.addListener(this));
+    NeoForge.EVENT_BUS.addListener(AddServerReloadListenersEvent.class, e -> e.addListener(LISTENER_KEY, this));
     NeoForge.EVENT_BUS.addListener(OnDatapackSyncEvent.class, e -> PacketHelper.syncPackets(e, new FluidContainerTransferPacket(transfers)));
   }
 
   @Override
-  protected void apply(Map<ResourceLocation,JsonElement> splashList, ResourceManager manager, ProfilerFiller profiler) {
+  protected Map<Identifier,JsonElement> prepare(ResourceManager manager, ProfilerFiller profiler) {
+    return SimpleJsonResourceReloadListener.scanDirectory(manager, LISTER, makeConditionalOps(JsonOps.INSTANCE), ExtraCodecs.JSON, new HashMap<>());
+  }
+
+  @Override
+  protected void apply(Map<Identifier,JsonElement> splashList, ResourceManager manager, ProfilerFiller profiler) {
     long time = System.nanoTime();
     ICondition.IContext conditionContext = getContext();
     TypedMap context = ContextKey.lookupContext(getRegistryLookup()).put(ContextKey.CONDITION_CONTEXT, conditionContext).build();
     List<NamedRecipe<IFluidContainerTransfer>> transfers = new ArrayList<>(splashList.size());
-    for (Entry<ResourceLocation, JsonElement> entry : splashList.entrySet()) {
-      ResourceLocation key = entry.getKey();
+    for (Entry<Identifier, JsonElement> entry : splashList.entrySet()) {
+      Identifier key = entry.getKey();
       try {
         JsonObject json = GsonHelper.convertToJsonObject(entry.getValue(), key.toString());
         if (JsonHelper.processConditions(json, conditionContext)) {

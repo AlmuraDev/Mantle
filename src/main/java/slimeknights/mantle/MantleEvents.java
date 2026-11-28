@@ -1,15 +1,20 @@
 package slimeknights.mantle;
 
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Prediction;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.GameRules;
+import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.common.util.FakePlayer;
+import net.neoforged.neoforge.event.OnDatapackSyncEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
@@ -24,14 +29,28 @@ import java.util.List;
 /** Handles events for any Mantle driven logic. */
 @EventBusSubscriber(modid = Mantle.modId)
 public class MantleEvents {
+  /* Recipe sync */
+
+  /** Recipes are no longer synced by default, so sync the vanilla types used by books and recipe viewers */
+  @SubscribeEvent
+  static void onDatapackSync(OnDatapackSyncEvent event) {
+    event.sendRecipes(RecipeType.CRAFTING, RecipeType.SMELTING, RecipeType.BLASTING, RecipeType.SMOKING, RecipeType.CAMPFIRE_COOKING, RecipeType.STONECUTTING, RecipeType.SMITHING);
+  }
+
+
   /* Soulbound */
+
+  /** Checks if keep inventory is enabled. Game rules are only available on the server, so any other level is treated as keeping inventory to skip soulbound logic. */
+  private static boolean keepInventory(Level level) {
+    return !(level instanceof ServerLevel serverLevel) || serverLevel.getGameRules().get(GameRules.KEEP_INVENTORY);
+  }
 
   /** Called when the player dies to store the slot to return items into */
   @SubscribeEvent
   static void onLivingDeath(LivingDeathEvent event) {
     // this is the latest we can add slot markers to the items so we can return them to slots
     LivingEntity entity = event.getEntity();
-    if (!entity.level().getGameRules().getBoolean(GameRules.RULE_KEEPINVENTORY) && entity instanceof Player player && !(player instanceof FakePlayer)) {
+    if (!keepInventory(entity.level()) && entity instanceof Player player && !(player instanceof FakePlayer)) {
       Inventory inventory = player.getInventory();
 
       // just iterate the whole inventory, no slot specific behavior
@@ -50,7 +69,7 @@ public class MantleEvents {
   static void onPlayerDropItems(LivingDropsEvent event) {
     // only care about real players with keep inventory off
     LivingEntity entity = event.getEntity();
-    if (!entity.level().getGameRules().getBoolean(GameRules.RULE_KEEPINVENTORY) && entity instanceof Player player && !(entity instanceof FakePlayer)) {
+    if (!keepInventory(entity.level()) && entity instanceof Player player && !(entity instanceof FakePlayer)) {
       Collection<ItemEntity> drops = event.getDrops();
       Iterator<ItemEntity> iter = drops.iterator();
       Inventory inventory = player.getInventory();
@@ -96,7 +115,7 @@ public class MantleEvents {
     Player original = event.getOriginal();
     Player clone = event.getEntity();
     // inventory already copied
-    if (clone.level().getGameRules().getBoolean(GameRules.RULE_KEEPINVENTORY) || original.isSpectator()) {
+    if (keepInventory(clone.level()) || original.isSpectator()) {
       return;
     }
     // find items with the soulbound tag set and move them over
@@ -125,7 +144,7 @@ public class MantleEvents {
       if (!cloneInv.add(stack)) {
         // last resort, somehow we just cannot put the stack anywhere, so drop it on the ground
         // this should never happen, but better to be safe
-        clone.drop(stack, false);
+        clone.drop(stack, false, Prediction.SERVER_ONLY);
       }
     }
   }

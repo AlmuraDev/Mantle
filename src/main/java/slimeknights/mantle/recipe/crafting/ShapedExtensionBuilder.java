@@ -8,6 +8,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.ShapedRecipePattern;
 import net.minecraft.world.level.ItemLike;
+import slimeknights.mantle.recipe.ingredient.IngredientHelper;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -51,7 +52,7 @@ public abstract class ShapedExtensionBuilder<T extends ShapedExtensionBuilder<T>
    * @return Builder instance.
    */
   public T define(Character symbol, TagKey<Item> tag) {
-    return this.define(symbol, Ingredient.of(tag));
+    return this.define(symbol, Ingredient.of(IngredientHelper.itemSet(tag)));
   }
 
   /**

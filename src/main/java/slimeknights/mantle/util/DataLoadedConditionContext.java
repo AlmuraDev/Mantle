@@ -4,7 +4,7 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.HolderSet;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
 import net.neoforged.neoforge.common.conditions.ICondition;
 
@@ -19,22 +19,28 @@ public enum DataLoadedConditionContext implements ICondition.IContext {
   INSTANCE;
 
   @Override
+  public <T> boolean isTagLoaded(TagKey<T> key) {
+    Registry<T> registry = RegistryHelper.getRegistry(key.registry());
+    return registry != null && registry.get(key).isPresent();
+  }
+
+  @Override
   public <T> Collection<Holder<T>> getTag(TagKey<T> key) {
     Registry<T> registry = RegistryHelper.getRegistry(key.registry());
     if (registry != null) {
-      Optional<HolderSet.Named<T>> tag = registry.getTag(key);
+      Optional<HolderSet.Named<T>> tag = registry.get(key);
       if (tag.isPresent()) {
-        return tag.get().contents;
+        return tag.get().stream().toList();
       }
     }
     return Set.of();
   }
 
-  @Override
-  public <T> Map<ResourceLocation,Collection<Holder<T>>> getAllTags(ResourceKey<? extends Registry<T>> key) {
+  /** Gets all tags in the given registry */
+  public <T> Map<Identifier,Collection<Holder<T>>> getAllTags(ResourceKey<? extends Registry<T>> key) {
     Registry<T> registry = RegistryHelper.getRegistry(key);
     if (registry != null) {
-      return registry.getTags().collect(Collectors.toMap(entry -> entry.getFirst().location(), entry -> entry.getSecond().contents));
+      return registry.getTags().collect(Collectors.toMap(tag -> tag.key().location(), tag -> tag.stream().toList()));
     }
     return Map.of();
   }

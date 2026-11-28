@@ -2,18 +2,21 @@ package slimeknights.mantle.recipe.input;
 
 import lombok.AllArgsConstructor;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.item.ItemUtil;
 
 /**
- * Implementation of {@link SingleItemInput} to wrap a {@link IItemHandler}
+ * Implementation of {@link SingleItemInput} to wrap an item {@link ResourceHandler}
  */
 @AllArgsConstructor
 public class ItemHandlerSlotWrapper implements SingleItemInput {
-  private final IItemHandler parent;
+  private final ResourceHandler<ItemResource> parent;
   private final int index;
 
+  /** {@inheritDoc} Note the returned stack is a copy of the handler contents. */
   @Override
   public ItemStack getItem() {
-    return parent.getStackInSlot(index);
+    return ItemUtil.getStack(parent, index);
   }
 }

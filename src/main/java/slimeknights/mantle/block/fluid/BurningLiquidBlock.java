@@ -1,16 +1,17 @@
 package slimeknights.mantle.block.fluid;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.InsideBlockEffectApplier;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.LiquidBlock;
+import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FlowingFluid;
-import net.minecraft.world.level.material.MapColor;
-import slimeknights.mantle.registration.deferred.FluidDeferredRegister;
 
-import java.util.function.Function;
+import java.util.function.BiFunction;
 
 /** Liquid block setting the entity on fire */
 public class BurningLiquidBlock extends LiquidBlock {
@@ -25,17 +26,22 @@ public class BurningLiquidBlock extends LiquidBlock {
   }
 
   @Override
-  public void entityInside(BlockState state, Level level, BlockPos pos, Entity entity) {
+  protected void entityInside(BlockState state, Level level, BlockPos pos, Entity entity, InsideBlockEffectApplier effectApplier, boolean isPrecise) {
     if (!entity.fireImmune() && entity.getFluidTypeHeight(fluid.getFluidType()) > 0) {
       entity.igniteForSeconds(burnTime);
-      if (entity.hurt(entity.damageSources().lava(), damage)) {
-        entity.playSound(SoundEvents.GENERIC_BURN, 0.4F, 2.0F + level.random.nextFloat() * 0.4F);
+      if (level instanceof ServerLevel serverLevel && entity.hurtServer(serverLevel, entity.damageSources().lava(), damage)) {
+        entity.playSound(SoundEvents.GENERIC_BURN, 0.4F, 2.0F + level.getRandom().nextFloat() * 0.4F);
       }
     }
   }
 
-  /** Creates a new block supplier */
-  public static Function<FlowingFluid, LiquidBlock> createBurning(MapColor color, int lightLevel, int burnTime, float damage) {
-    return fluid -> new BurningLiquidBlock(fluid, FluidDeferredRegister.createProperties(color, lightLevel), burnTime, damage);
+  /**
+   * Creates a new block constructor for use in {@link slimeknights.mantle.registration.deferred.FluidDeferredRegister.Builder#block(BlockBehaviour.Properties, BiFunction)}
+   * @param burnTime  Burn time in seconds
+   * @param damage    Damage from being in the fluid
+   * @return  Block constructor
+   */
+  public static BiFunction<FlowingFluid, BlockBehaviour.Properties, LiquidBlock> createBurning(int burnTime, float damage) {
+    return (fluid, props) -> new BurningLiquidBlock(fluid, props, burnTime, damage);
   }
 }

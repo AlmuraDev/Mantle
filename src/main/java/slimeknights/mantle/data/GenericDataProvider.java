@@ -6,12 +6,12 @@ import com.google.gson.JsonElement;
 import com.google.gson.stream.JsonWriter;
 import com.mojang.serialization.Codec;
 import lombok.RequiredArgsConstructor;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.data.CachedOutput;
 import net.minecraft.data.DataProvider;
 import net.minecraft.data.PackOutput;
 import net.minecraft.data.PackOutput.Target;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.GsonHelper;
 import slimeknights.mantle.Mantle;
 import slimeknights.mantle.util.JsonHelper;
@@ -45,7 +45,7 @@ public abstract class GenericDataProvider implements DataProvider {
    * @param element    Element to save
    */
   @SuppressWarnings("SameParameterValue")  // API
-  protected CompletableFuture<?> saveJson(CachedOutput output, ResourceLocation location, JsonElement element, @Nullable Comparator<String> keyComparator) {
+  protected CompletableFuture<?> saveJson(CachedOutput output, Identifier location, JsonElement element, @Nullable Comparator<String> keyComparator) {
     return saveStable(output, element, this.pathProvider.json(location), keyComparator).exceptionally(e -> {
       Mantle.logger.error("Couldn't create data for {}", location, e);
       return null;
@@ -58,7 +58,7 @@ public abstract class GenericDataProvider implements DataProvider {
    * @param location   Location relative to this data provider's root
    * @param element    Element to save
    */
-  protected CompletableFuture<?> saveJson(CachedOutput output, ResourceLocation location, JsonElement element) {
+  protected CompletableFuture<?> saveJson(CachedOutput output, Identifier location, JsonElement element) {
     return saveJson(output, location, element, DataProvider.KEY_COMPARATOR);
   }
 
@@ -69,7 +69,7 @@ public abstract class GenericDataProvider implements DataProvider {
    * @param codec      Codec to save the object
    * @param object     Object to save, will be converted using the passed codec
    */
-  protected <T> CompletableFuture<?> saveJson(CachedOutput output, ResourceLocation location, Codec<T> codec, T object) {
+  protected <T> CompletableFuture<?> saveJson(CachedOutput output, Identifier location, Codec<T> codec, T object) {
     return saveJson(output, location, JsonHelper.serialize(codec, object));
   }
 

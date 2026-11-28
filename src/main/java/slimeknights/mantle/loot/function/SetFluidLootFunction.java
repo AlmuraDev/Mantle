@@ -2,18 +2,15 @@ package slimeknights.mantle.loot.function;
 
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import net.minecraft.core.Holder;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.storage.loot.LootContext;
 import net.minecraft.world.level.storage.loot.functions.LootItemConditionalFunction;
-import net.minecraft.world.level.storage.loot.functions.LootItemFunctionType;
 import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
-import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
-import net.neoforged.neoforge.fluids.capability.IFluidHandlerItem;
-import slimeknights.mantle.loot.MantleLoot;
+import slimeknights.mantle.util.FluidContainerHelper;
 
-import java.util.List;
+import java.util.Optional;
 
 /**
  * Loot function to set the fluid on a dropped item
@@ -26,24 +23,24 @@ public class SetFluidLootFunction extends LootItemConditionalFunction {
   /** Fluid to add to the item */
   private final FluidStack fluid;
 
-  protected SetFluidLootFunction(List<LootItemCondition> conditions, FluidStack fluid) {
-    super(conditions);
+  protected SetFluidLootFunction(Optional<Holder<LootItemCondition>> condition, FluidStack fluid) {
+    super(condition);
     this.fluid = fluid;
   }
 
   @Override
   protected ItemStack run(ItemStack stack, LootContext context) {
-    IFluidHandlerItem fluidHandler = stack.getCapability(Capabilities.FluidHandler.ITEM);
-    if (fluidHandler != null) {
-      fluidHandler.fill(fluid.copy(), FluidAction.EXECUTE);
-      return fluidHandler.getContainer();
+    FluidContainerHelper.Container container = new FluidContainerHelper.Container(stack);
+    if (container.getFluidHandler() != null) {
+      container.fill(fluid.copy());
+      return container.getStack();
     }
     return stack;
   }
 
   @Override
-  public LootItemFunctionType<SetFluidLootFunction> getType() {
-    return MantleLoot.SET_FLUID_FUNCTION.get();
+  public MapCodec<SetFluidLootFunction> codec() {
+    return CODEC;
   }
 
   /**
@@ -52,6 +49,6 @@ public class SetFluidLootFunction extends LootItemConditionalFunction {
    * @return  Builder instance
    */
   public static Builder<?> builder(FluidStack fluid) {
-    return simpleBuilder(conditions -> new SetFluidLootFunction(conditions, fluid));
+    return simpleBuilder(condition -> new SetFluidLootFunction(condition, fluid));
   }
 }

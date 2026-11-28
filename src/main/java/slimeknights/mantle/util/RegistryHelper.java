@@ -8,7 +8,7 @@ import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.RegistryOps.RegistryInfoLookup;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.Item;
@@ -37,7 +37,7 @@ public class RegistryHelper {
   @Nullable
   @SuppressWarnings({"unchecked"})
   public static <T> Registry<T> getRegistry(ResourceKey<? extends Registry<T>> key) {
-    return (Registry<T>) BuiltInRegistries.REGISTRY.get(key.location());
+    return (Registry<T>) BuiltInRegistries.REGISTRY.getValue(key.identifier());
   }
 
   /** Gets a stream of tag holders for the given registry */
@@ -70,7 +70,7 @@ public class RegistryHelper {
     if (index == Registry.DEFAULT) {
       return false;
     }
-    return registry.getHolder(index).filter(holder -> holder.is(tag)).isPresent();
+    return registry.get(index).filter(holder -> holder.is(tag)).isPresent();
   }
 
   /** Checks if the given tag contains the given registry object */
@@ -114,7 +114,7 @@ public class RegistryHelper {
    * @return  Holder for the given registry
    */
   public static <T> Reference<T> getHolder(Registry<T> registry, T entry) {
-    return registry.getHolder(registry.getId(entry)).orElseThrow();
+    return registry.get(registry.getId(entry)).orElseThrow();
   }
 
   /**
@@ -151,7 +151,7 @@ public class RegistryHelper {
   }
 
   /** Fetches the given entry from the given registry info lookup, as it lacks then nice helpers {@link net.minecraft.core.HolderLookup.Provider} contains. */
-  public static <T> Optional<Holder.Reference<T>> lookup(RegistryInfoLookup lookup, ResourceKey<? extends Registry<T>> registry, ResourceLocation name) {
-    return lookup.lookup(registry).flatMap(info -> info.getter().get(ResourceKey.create(registry, name)));
+  public static <T> Optional<Holder.Reference<T>> lookup(RegistryInfoLookup lookup, ResourceKey<? extends Registry<T>> registry, Identifier name) {
+    return lookup.lookup(registry).flatMap(getter -> getter.get(ResourceKey.create(registry, name)));
   }
 }

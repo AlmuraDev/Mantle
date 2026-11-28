@@ -3,6 +3,7 @@ package slimeknights.mantle.registration;
 import net.minecraft.core.Holder;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -13,7 +14,6 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.common.PercentageAttribute;
-import net.neoforged.neoforge.event.enchanting.EnchantedBlockLootEvent;
 import net.neoforged.neoforge.event.enchanting.EnchantedEntityLootEvent;
 import net.neoforged.neoforge.event.entity.EntityAttributeModificationEvent;
 import net.neoforged.neoforge.event.entity.living.GetEquipmentDropChanceEvent;
@@ -58,8 +58,8 @@ public class MantleAttributes {
     addToAll(event, LOOTING_BOOST);
     addToAll(event, FORTUNE_BOOST);
     // player attributes
-    event.add(EntityType.PLAYER, EXPERIENCE_MULTIPLIER);
-    event.add(EntityType.PLAYER, EQUIPMENT_DROP_CHANCE_BOOST);
+    event.add(EntityTypes.PLAYER, EXPERIENCE_MULTIPLIER);
+    event.add(EntityTypes.PLAYER, EQUIPMENT_DROP_CHANCE_BOOST);
   }
 
   /** Adds an attribute to all entities with the given default value. */
@@ -104,7 +104,7 @@ public class MantleAttributes {
   @SubscribeEvent
   static void equipmentDropChance(GetEquipmentDropChanceEvent event) {
     if (!event.isPreserved()) {
-      Player player = event.getEntity().lastHurtByPlayer;
+      Player player = event.getEntity().getLastHurtByPlayer();
       if (player != null) {
         event.setChance((float)(event.getChance() + player.getAttributeValue(EQUIPMENT_DROP_CHANCE_BOOST)));
       }
@@ -123,18 +123,12 @@ public class MantleAttributes {
     return Mth.clamp(current + level, 0, 255);
   }
 
-  /** Applies {@link #FORTUNE_BOOST} from the attacker to boost fortune. */
-  @SubscribeEvent
-  static void blockEnchantment(EnchantedBlockLootEvent event) {
-    if (event.getEnchantment().is(Enchantments.FORTUNE) && event.getEntity() instanceof LivingEntity holder) {
-      event.setEnchantmentLevel(getEnchantmentLevel(holder, FORTUNE_BOOST, event.getEnchantmentLevel()));
-    }
-  }
+  // TODO 26.3: FORTUNE_BOOST is not applied to block drops. EnchantedBlockLootEvent no longer exposes the entity breaking the block, only the tool.
 
   /** Applies {@link #LOOTING_BOOST} from the attacker to boost looting. */
   @SubscribeEvent
   static void entityEnchantment(EnchantedEntityLootEvent event) {
-    if (event.getEnchantment().is(Enchantments.LOOTING) && event.getAttacker() instanceof LivingEntity attacker) {
+    if (event.getEnchantment().is(Enchantments.LOOTING) && event.getDamageSource().getEntity() instanceof LivingEntity attacker) {
       event.setEnchantmentLevel(getEnchantmentLevel(attacker, LOOTING_BOOST, event.getEnchantmentLevel()));
     }
   }

@@ -6,8 +6,10 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 import org.jetbrains.annotations.Nullable;
 import slimeknights.mantle.Mantle;
 import slimeknights.mantle.data.loadable.Loadables;
@@ -16,7 +18,6 @@ import slimeknights.mantle.data.loadable.record.RecordLoadable;
 import slimeknights.mantle.recipe.helper.FluidOutput;
 import slimeknights.mantle.recipe.helper.ItemOutput;
 
-import java.util.Arrays;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -39,9 +40,7 @@ public class EmptyFluidContainerTransfer implements IFluidContainerTransfer, IDi
 
   @Override
   public void addRepresentativeItems(Consumer<Item> consumer) {
-    for (ItemStack stack : input.getItems()) {
-      consumer.accept(stack.getItem());
-    }
+    input.items().forEach(item -> consumer.accept(item.value()));
   }
 
   @Override
@@ -56,15 +55,19 @@ public class EmptyFluidContainerTransfer implements IFluidContainerTransfer, IDi
 
   @Nullable
   @Override
-  public TransferResult transfer(ItemStack stack, FluidStack fluid, IFluidHandler handler, TransferDirection direction) {
+  public TransferResult transfer(ItemStack stack, FluidStack fluid, ResourceHandler<FluidResource> handler, TransferDirection direction, @Nullable TransactionContext transaction) {
     if (!direction.canEmpty()) {
       return null;
     }
     FluidStack contained = getFluid(stack);
-    int simulated = handler.fill(contained.copy(), FluidAction.SIMULATE);
-    if (simulated == contained.getAmount()) {
-      int actual = handler.fill(contained.copy(), FluidAction.EXECUTE);
-      if (actual > 0) {
+    if (contained.isEmpty()) {
+      return null;
+    }
+    // must fill the entire contents, or nothing
+    try (Transaction tx = Transaction.open(transaction)) {
+      int actual = handler.insert(FluidResource.of(contained), contained.getAmount(), tx);
+      if (actual == contained.getAmount()) {
+        tx.commit();
         if (actual != this.fluid.getAmount()) {
           Mantle.logger.error("Wrong amount filled from {}, expected {}, filled {}", BuiltInRegistries.ITEM.getKey(stack.getItem()), this.fluid.getAmount(), actual);
         }
@@ -79,7 +82,7 @@ public class EmptyFluidContainerTransfer implements IFluidContainerTransfer, IDi
 
   @Override
   public List<ItemStack> inputItems() {
-    return Arrays.asList(input.getItems());
+    return input.items().map(ItemStack::new).toList();
   }
 
   @Override

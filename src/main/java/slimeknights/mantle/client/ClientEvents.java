@@ -1,29 +1,25 @@
 package slimeknights.mantle.client;
 
-import com.mojang.blaze3d.platform.GlStateManager;
-import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.AttackIndicatorStatus;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
-import net.minecraft.client.gui.Gui;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.Hud;
 import net.minecraft.client.gui.screens.ChatScreen;
-import net.minecraft.client.renderer.ItemBlockRenderTypes;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.Sheets;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent;
+import net.minecraft.client.gui.screens.inventory.tooltip.DefaultTooltipPositioner;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.HolderLookup;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.data.DataGenerator;
 import net.minecraft.data.PackOutput;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.packs.PackType;
 import net.minecraft.world.entity.HumanoidArm;
-import net.minecraft.world.item.alchemy.PotionContents;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -34,22 +30,24 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.capabilities.Capabilities;
-import net.neoforged.neoforge.client.event.ModelEvent.RegisterGeometryLoaders;
-import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
-import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
+import net.neoforged.neoforge.client.ClientHooks;
+import net.neoforged.neoforge.client.event.AddClientReloadListenersEvent;
+import net.neoforged.neoforge.client.event.ModelEvent;
+import net.neoforged.neoforge.client.event.RegisterPictureInPictureRenderersEvent;
 import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
 import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.common.data.ExistingFileHelper;
 import net.neoforged.neoforge.data.event.GatherDataEvent;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.FluidType;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
 import slimeknights.mantle.Mantle;
 import slimeknights.mantle.block.GaugeBlock;
 import slimeknights.mantle.client.book.BookLoader;
 import slimeknights.mantle.client.book.repository.FileRepository;
+import slimeknights.mantle.client.book.structure.StructureGuiRenderer;
 import slimeknights.mantle.client.model.FallbackModelLoader;
 import slimeknights.mantle.client.model.FluidContainerModel;
 import slimeknights.mantle.client.model.ItemKeyModel;
@@ -75,64 +73,57 @@ import slimeknights.mantle.fluid.texture.ClientTextureFluidType;
 import slimeknights.mantle.fluid.texture.FluidTextureCameraProvider;
 import slimeknights.mantle.fluid.texture.FluidTextureManager;
 import slimeknights.mantle.fluid.tooltip.FluidTooltipHandler;
-import slimeknights.mantle.registration.RegistrationHelper;
 import slimeknights.mantle.registration.object.FluidObject;
 import slimeknights.mantle.util.OffhandCooldownTracker;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
-import java.util.concurrent.CompletableFuture;
 
 @EventBusSubscriber(modid = Mantle.modId, value = Dist.CLIENT)
 public class ClientEvents {
+  /* Attack indicator sprites, copied from {@link Hud} as they are private there */
+  private static final Identifier CROSSHAIR_ATTACK_INDICATOR_BACKGROUND_SPRITE = Identifier.withDefaultNamespace("hud/crosshair_attack_indicator_background");
+  private static final Identifier CROSSHAIR_ATTACK_INDICATOR_PROGRESS_SPRITE = Identifier.withDefaultNamespace("hud/crosshair_attack_indicator_progress");
+  private static final Identifier HOTBAR_ATTACK_INDICATOR_BACKGROUND_SPRITE = Identifier.withDefaultNamespace("hud/hotbar_attack_indicator_background");
+  private static final Identifier HOTBAR_ATTACK_INDICATOR_PROGRESS_SPRITE = Identifier.withDefaultNamespace("hud/hotbar_attack_indicator_progress");
+
   @SubscribeEvent
-  static void registerListeners(RegisterClientReloadListenersEvent event) {
-    event.registerReloadListener(ModelHelper.LISTENER);
-    event.registerReloadListener(new BookLoader());
+  static void registerListeners(AddClientReloadListenersEvent event) {
+    event.addListener(Mantle.getResource("model_helper"), ModelHelper.LISTENER);
+    event.addListener(Mantle.getResource("books"), new BookLoader());
     ResourceColorManager.init(event);
     FluidTooltipHandler.init(event);
     FluidTextureManager.init(event);
-    event.registerReloadListener(FluidModel.REGISTRY);
-    event.registerReloadListener(RenderItem.REGISTRY);
-    event.registerReloadListener(TextureColorHelper.RELOAD_LISTENER);
-    event.registerReloadListener(TextureMapManager.INSTANCE);
+    event.addListener(Mantle.getResource("block_fluids"), FluidModel.REGISTRY);
+    event.addListener(Mantle.getResource("item_lists"), RenderItem.REGISTRY);
+    event.addListener(Mantle.getResource("texture_colors"), TextureColorHelper.RELOAD_LISTENER);
+    event.addListener(Mantle.getResource("texture_maps"), TextureMapManager.INSTANCE);
   }
 
   @SubscribeEvent
   static void clientSetup(FMLClientSetupEvent event) {
-    event.enqueueWork(() -> RegistrationHelper.forEachWoodType(Sheets::addWoodType));
-
+    // sign wood types no longer need registering with Sheets, the sign models pick up the textures
     BookLoader.registerBook(Mantle.getResource("test"), new FileRepository(Mantle.getResource("books/test")));
+    ClientRecipes.init();
     MantleClientCommand.init();
     NeoForge.EVENT_BUS.register(new ExtraHeartRenderHandler());
-
-    if (MantleFluids.honey.isBound()) {
-      RenderType translucent = RenderType.translucent();
-      ItemBlockRenderTypes.setRenderLayer(MantleFluids.honey.getStill(), translucent);
-      ItemBlockRenderTypes.setRenderLayer(MantleFluids.honey.getFlowing(), translucent);
-    }
+    // honey no longer needs a render layer set, fluid models choose the layer based on the texture transparency
   }
 
   /** Registers all client side data providers */
   @SubscribeEvent
-  static void gatherData(final GatherDataEvent event) {
-    DataGenerator generator = event.getGenerator();
-    PackOutput packOutput = generator.getPackOutput();
-    CompletableFuture<HolderLookup.Provider> lookupProvider = event.getLookupProvider();
-    ExistingFileHelper existingFileHelper = event.getExistingFileHelper();
-    boolean client = event.includeClient();
-    generator.addProvider(client, new MantleFluidTooltipProvider(packOutput));
-    MantleFluidTextureProvider textures = new MantleFluidTextureProvider(packOutput);
-    generator.addProvider(client, textures);
-    generator.addProvider(client, new FluidTextureCameraProvider(packOutput, existingFileHelper, textures));
-    generator.addProvider(client, new MantleSpriteSourceProvider(packOutput, lookupProvider, existingFileHelper));
-    generator.addProvider(client, new MantleFluidBlockstateModelProvider(packOutput));
-    generator.addProvider(client, new MantleFluidBucketModelProvider(packOutput));
+  static void gatherData(final GatherDataEvent.Client event) {
+    PackOutput packOutput = event.getGenerator().getPackOutput();
+    event.addProvider(new MantleFluidTooltipProvider(packOutput));
+    MantleFluidTextureProvider textures = event.addProvider(new MantleFluidTextureProvider(packOutput));
+    event.addProvider(new FluidTextureCameraProvider(packOutput, event.getResourceManager(PackType.CLIENT_RESOURCES), textures));
+    event.createProvider(MantleSpriteSourceProvider::new);
+    event.addProvider(new MantleFluidBlockstateModelProvider(packOutput));
+    event.addProvider(new MantleFluidBucketModelProvider(packOutput));
   }
 
   @SubscribeEvent
-  static void registerModelLoaders(RegisterGeometryLoaders event) {
+  static void registerModelLoaders(ModelEvent.RegisterLoaders event) {
     // standard models - useful in resource packs for any model
     event.register(ConnectedModel.ID, ConnectedModel.LOADER);
     event.register(MantleItemLayerModel.ID, MantleItemLayerModel.LOADER);
@@ -143,6 +134,11 @@ public class ClientEvents {
     event.register(ItemKeyModel.ID, ItemKeyModel.LOADER);
     event.register(RetexturedModel.ID, RetexturedModel.LOADER);
     event.register(FluidContainerModel.ID, FluidContainerModel.LOADER);
+  }
+
+  @SubscribeEvent
+  static void registerPictureInPicture(RegisterPictureInPictureRenderersEvent event) {
+    event.register(StructureGuiRenderer.State.class, StructureGuiRenderer::new);
   }
 
   /** Registers the texture extension for the given fluid */
@@ -166,32 +162,25 @@ public class ClientEvents {
     textureExtension(event, MantleFluids.rabbitStew);
   }
 
-  @SubscribeEvent
-  static void registerItemColors(RegisterColorHandlersEvent.Item event) {
-    if (MantleFluids.potion.isBound()) {
-      event.register(
-        (stack, index) -> index == 0 ? stack.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY).getColor() : -1,
-        MantleFluids.potion
-      );
-    }
-  }
+  // TODO 26.3: the potion bucket color used to be an item color handler. Item colors are now tint sources in the client item definition,
+  // so the potion bucket item definition (assets/mantle/items/potion_bucket.json) needs a "minecraft:potion" tint on the fluid layer.
 
-  /** Renders the offhand attack indicator. Based on {@link Gui#renderCrosshair(GuiGraphics, DeltaTracker)} and {@link Gui#renderItemHotbar(GuiGraphics, DeltaTracker)} */
+  /** Renders the offhand attack indicator. Based on {@link Hud}'s crosshair and hotbar attack indicators */
   @SubscribeEvent
   static void renderOffhandAttackIndicator(RenderGuiLayerEvent.Post event) {
     // must have a player, not be in spectator, and have the indicator enabled
     Minecraft minecraft = Minecraft.getInstance();
     Options settings = minecraft.options;
     AttackIndicatorStatus indicator = settings.attackIndicator().get();
-    if (minecraft.options.hideGui || minecraft.player == null || minecraft.gameMode == null || minecraft.gameMode.getPlayerMode() == GameType.SPECTATOR || indicator == AttackIndicatorStatus.OFF) {
+    if (minecraft.gui.hud.isHidden() || minecraft.player == null || minecraft.gameMode == null || minecraft.gameMode.getPlayerMode() == GameType.SPECTATOR || indicator == AttackIndicatorStatus.OFF) {
       return;
     }
 
     // only care about hotbar and crosshair
-    ResourceLocation name = event.getName();
+    Identifier name = event.getName();
     // will be true for hotbar, false for crosshair
-    boolean isHotbar = VanillaGuiLayers.HOTBAR == name;
-    if (!isHotbar && VanillaGuiLayers.CROSSHAIR != name) {
+    boolean isHotbar = VanillaGuiLayers.HOTBAR.equals(name);
+    if (!isHotbar && !VanillaGuiLayers.CROSSHAIR.equals(name)) {
       return;
     }
 
@@ -203,29 +192,26 @@ public class ClientEvents {
     }
 
     // show attack indicator
-    GuiGraphics graphics = event.getGuiGraphics();
+    GuiGraphicsExtractor graphics = event.getGuiGraphics();
     switch (indicator) {
       case CROSSHAIR:
         if (!isHotbar && minecraft.options.getCameraType().isFirstPerson()) {
-          if (!minecraft.gui.getDebugOverlay().showDebugScreen() || minecraft.player.isReducedDebugInfo() || settings.reducedDebugInfo().get()) {
-            // mostly cloned from vanilla attack indicator
-            RenderSystem.enableBlend();
-            RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.ONE_MINUS_DST_COLOR, GlStateManager.DestFactor.ONE_MINUS_SRC_COLOR, GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ZERO);
-            int scaledHeight = minecraft.getWindow().getGuiScaledHeight();
+          if (!minecraft.gui.hud.getDebugOverlay().showDebugScreen() || minecraft.player.isReducedDebugInfo() || settings.reducedDebugInfo().get()) {
+            // mostly cloned from vanilla attack indicator, the crosshair pipeline handles the inverted blending
+            int scaledHeight = graphics.guiHeight();
             // integer division makes this a pain to line up, there might be a simplier version of this formula, but I cannot think of one
             int y = (scaledHeight / 2) - 14 + (2 * (scaledHeight % 2));
-            int x = minecraft.getWindow().getGuiScaledWidth() / 2 - 8;
+            int x = graphics.guiWidth() / 2 - 8;
             int width = (int)(cooldown * 17.0F);
-            graphics.blitSprite(Gui.CROSSHAIR_ATTACK_INDICATOR_BACKGROUND_SPRITE, x, y, 16, 4);
-            graphics.blitSprite(Gui.CROSSHAIR_ATTACK_INDICATOR_PROGRESS_SPRITE, 16, 4, 0, 0, x, y, width, 4);
-            RenderSystem.defaultBlendFunc();
+            graphics.blitSprite(RenderPipelines.CROSSHAIR, CROSSHAIR_ATTACK_INDICATOR_BACKGROUND_SPRITE, x, y, 16, 4);
+            graphics.blitSprite(RenderPipelines.CROSSHAIR, CROSSHAIR_ATTACK_INDICATOR_PROGRESS_SPRITE, 16, 4, 0, 0, x, y, width, 4);
           }
         }
         break;
       case HOTBAR:
-        if (isHotbar && minecraft.cameraEntity == minecraft.player) {
-          int centerWidth = minecraft.getWindow().getGuiScaledWidth() / 2;
-          int y = minecraft.getWindow().getGuiScaledHeight() - 20;
+        if (isHotbar && minecraft.getCameraEntity() == minecraft.player) {
+          int centerWidth = graphics.guiWidth() / 2;
+          int y = graphics.guiHeight() - 20;
           int x;
           // opposite of the vanilla hand location, extra bit to offset past the offhand slot
           if (minecraft.player.getMainArm() == HumanoidArm.RIGHT) {
@@ -234,8 +220,8 @@ public class ClientEvents {
             x = centerWidth + 91 + 6 + 32;
           }
           int height = (int)(cooldown * 19.0F);
-          graphics.blitSprite(Gui.HOTBAR_ATTACK_INDICATOR_BACKGROUND_SPRITE, x, y, 18, 18);
-          graphics.blitSprite(Gui.HOTBAR_ATTACK_INDICATOR_PROGRESS_SPRITE, 18, 18, 0, 18 - height, x, y + 18 - height, 18, height);
+          graphics.blitSprite(RenderPipelines.GUI_TEXTURED, HOTBAR_ATTACK_INDICATOR_BACKGROUND_SPRITE, x, y, 18, 18);
+          graphics.blitSprite(RenderPipelines.GUI_TEXTURED, HOTBAR_ATTACK_INDICATOR_PROGRESS_SPRITE, 18, 18, 0, 18 - height, x, y + 18 - height, 18, height);
         }
         break;
     }
@@ -247,12 +233,13 @@ public class ClientEvents {
   @SubscribeEvent
   static void renderGaugeTooltip(RenderGuiLayerEvent.Post event) {
     // those RLs are passed into the event constructor, so instance comparison should be fine
-    if (event.getName() != VanillaGuiLayers.CROSSHAIR) {
+    if (!VanillaGuiLayers.CROSSHAIR.equals(event.getName())) {
       return;
     }
     // must not be in a screen, though chat is fine
     Minecraft minecraft = Minecraft.getInstance();
-    if (minecraft.options.hideGui ||minecraft.screen != null && minecraft.screen.getClass() != ChatScreen.class) {
+    Screen screen = minecraft.gui.screen();
+    if (minecraft.gui.hud.isHidden() || screen != null && screen.getClass() != ChatScreen.class) {
       return;
     }
     // must have a hit result
@@ -284,30 +271,36 @@ public class ClientEvents {
       return;
     }
     // block entity must have a fluid handler
-    IFluidHandler handler = minecraft.level.getCapability(Capabilities.FluidHandler.BLOCK, fluidPos, side);
-    if (handler == null || handler.getTanks() <= 0) {
+    ResourceHandler<FluidResource> handler = minecraft.level.getCapability(Capabilities.Fluid.BLOCK, fluidPos, side);
+    if (handler == null || handler.size() <= 0) {
       return;
     }
     // if the fluid is empty, just render the capacity
-    FluidStack fluid = handler.getFluidInTank(0);
+    FluidResource resource = handler.getResource(0);
+    int capacity = handler.getCapacityAsInt(0, resource);
     List<Component> tooltip;
-    if (fluid.isEmpty()) {
-      tooltip = List.of(GaugeBlock.formatCapacity(handler.getTankCapacity(0)));
+    if (resource.isEmpty()) {
+      tooltip = List.of(GaugeBlock.formatCapacity(capacity));
     } else if (fluidBlock.is(MantleTags.Blocks.HIDES_GAUGE_AMOUNT)) {
       // in the tag, don't show capacity
-      ResourceLocation id = BuiltInRegistries.FLUID.getKey(fluid.getFluid());
+      Identifier id = BuiltInRegistries.FLUID.getKey(resource.getFluid());
       tooltip = new ArrayList<>(3);
-      tooltip.add(fluid.getHoverName());
+      tooltip.add(resource.getHoverName());
       FluidTooltipHandler.appendAdvanced(id, tooltip);
-      tooltip.add(GaugeBlock.formatCapacity(handler.getTankCapacity(0)).withStyle(ChatFormatting.GRAY));
+      tooltip.add(GaugeBlock.formatCapacity(capacity).withStyle(ChatFormatting.GRAY));
       tooltip.add(FluidTooltipHandler.formatModName(id));
     } else {
       // render full fluid tooltip
+      FluidStack fluid = resource.toStack(handler.getAmountAsInt(0));
       tooltip = FluidTooltipHandler.getFluidTooltip(fluid);
     }
 
-    int x = minecraft.getWindow().getGuiScaledWidth() / 2;
-    int y = minecraft.getWindow().getGuiScaledHeight() / 2;
-    event.getGuiGraphics().renderTooltip(minecraft.font, tooltip, Optional.empty(), x, y);
+    // deferred tooltips are only drawn by screens, so draw it now on top of the rest of the HUD
+    GuiGraphicsExtractor graphics = event.getGuiGraphics();
+    int x = graphics.guiWidth() / 2;
+    int y = graphics.guiHeight() / 2;
+    List<ClientTooltipComponent> components = ClientHooks.gatherTooltipComponents(ItemStack.EMPTY, tooltip, x, graphics.guiWidth(), graphics.guiHeight(), minecraft.font);
+    graphics.nextStratum();
+    graphics.tooltip(minecraft.font, components, x, y, DefaultTooltipPositioner.INSTANCE, null, false);
   }
 }

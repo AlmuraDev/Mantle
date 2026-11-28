@@ -7,6 +7,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.level.ItemLike;
+import slimeknights.mantle.recipe.ingredient.IngredientHelper;
 
 /** Builder for recipes that extend {@link net.minecraft.world.item.crafting.ShapelessRecipe} or behave in a similar way. */
 @SuppressWarnings("unused") // API
@@ -35,12 +36,12 @@ public abstract class ShapelessExtensionBuilder<T extends ShapelessExtensionBuil
 
   /** Requires the given tag */
   public T requires(TagKey<Item> tag) {
-    return this.requires(Ingredient.of(tag));
+    return this.requires(Ingredient.of(IngredientHelper.itemSet(tag)));
   }
 
   /** Requires multiple copies of the given tag */
   public T requires(TagKey<Item> tag, int quantity) {
-    return this.requires(Ingredient.of(tag), quantity);
+    return this.requires(Ingredient.of(IngredientHelper.itemSet(tag)), quantity);
   }
 
   /** Requires the given item */
@@ -50,6 +51,6 @@ public abstract class ShapelessExtensionBuilder<T extends ShapelessExtensionBuil
 
   /** Requires multiple copies of the given item */
   public T requires(ItemLike item, int quantity) {
-    return this.requires(Ingredient.of(item), 1);
+    return this.requires(Ingredient.of(item), quantity);
   }
 }

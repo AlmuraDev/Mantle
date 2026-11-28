@@ -1,15 +1,17 @@
 package slimeknights.mantle.item.tooltip;
 
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.level.block.Block;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * Item with automatic mandatory tooltip support.
@@ -50,14 +52,14 @@ public class FixedTooltipBlockItem extends BlockItem {
   }
 
   /** Creates a new block item from the given registry ID for the tooltip prefix */
-  public static FixedTooltipBlockItem fromSuffixes(Block block, Properties properties, ResourceLocation id, String... suffixes) {
+  public static FixedTooltipBlockItem fromSuffixes(Block block, Properties properties, Identifier id, String... suffixes) {
     String root = Util.makeDescriptionId("block", id) + '.';
     return new FixedTooltipBlockItem(Arrays.stream(suffixes).map(suffix -> FixedTooltipItem.makeComponent(root + suffix)).toList(), block, properties);
   }
 
   @Override
-  public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
-    super.appendHoverText(stack, context, tooltip, flag);
-    tooltip.addAll(this.tooltip);
+  public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display, Consumer<Component> tooltip, TooltipFlag flag) {
+    super.appendHoverText(stack, context, display, tooltip, flag);
+    this.tooltip.forEach(tooltip);
   }
 }

@@ -7,7 +7,7 @@ import net.minecraft.commands.synchronization.SingletonArgumentInfo;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import slimeknights.mantle.registration.RegistrationHelper;
 import slimeknights.mantle.registration.holder.DeferredArgument;
@@ -23,13 +23,13 @@ public class ArgumentTypeDeferredRegister extends DeferredRegister<ArgumentTypeI
   }
 
   @Override
-  protected <I extends ArgumentTypeInfo<?, ?>> DeferredArgument<I> createHolder(ResourceKey<? extends Registry<ArgumentTypeInfo<?, ?>>> registryKey, ResourceLocation key) {
+  protected <I extends ArgumentTypeInfo<?, ?>> DeferredArgument<I> createHolder(ResourceKey<? extends Registry<ArgumentTypeInfo<?, ?>>> registryKey, Identifier key) {
     return DeferredArgument.createArgument(ResourceKey.create(registryKey, key));
   }
 
   @SuppressWarnings("unchecked")
   @Override
-  public <I extends ArgumentTypeInfo<?, ?>> DeferredArgument<I> register(String name, Function<ResourceLocation, ? extends I> func) {
+  public <I extends ArgumentTypeInfo<?, ?>> DeferredArgument<I> register(String name, Function<Identifier, ? extends I> func) {
     return (DeferredArgument<I>) super.register(name, func);
   }
 

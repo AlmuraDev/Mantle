@@ -5,7 +5,7 @@ import lombok.RequiredArgsConstructor;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.registries.DeferredHolder;
 
 import javax.annotation.Nullable;
@@ -25,7 +25,7 @@ public abstract class HolderWrapper<R,T extends R> implements Supplier<T>, IdAwa
   protected final Holder<R> holder;
 
   /**
-   * Creates a new item object from a holder returned by {@link net.minecraft.core.Registry#registerForHolder(Registry, ResourceLocation, Object)}.
+   * Creates a new item object from a holder returned by {@link net.minecraft.core.Registry#registerForHolder(Registry, Identifier, Object)}.
    */
   public HolderWrapper(Holder<R> holder) {
     this.key = Objects.requireNonNull(holder.getKey());
@@ -51,8 +51,8 @@ public abstract class HolderWrapper<R,T extends R> implements Supplier<T>, IdAwa
   }
 
   @Override
-  public ResourceLocation id() {
-    return key.location();
+  public Identifier id() {
+    return key.identifier();
   }
   /**
    * Gets the entry, throwing an exception if not valid

@@ -4,15 +4,18 @@ import lombok.Getter;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.NonNullList;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.AbstractCookingRecipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.display.FurnaceRecipeDisplay;
+import net.minecraft.world.item.crafting.display.RecipeDisplay;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import org.apache.commons.lang3.StringUtils;
 import slimeknights.mantle.Mantle;
+import slimeknights.mantle.client.ClientRecipes;
 import slimeknights.mantle.client.book.data.BookData;
 import slimeknights.mantle.client.book.data.element.ImageData;
 import slimeknights.mantle.client.book.data.element.IngredientData;
@@ -34,7 +37,7 @@ import static slimeknights.mantle.client.screen.book.Textures.TEX_SMELTING;
 
 /** Page that shows a smelting, blasting, or smoking recipe. Technically works for campfires too but the slot arrangement is wrong. */
 public class ContentSmelting extends PageContent {
-  public static final ResourceLocation ID = Mantle.getResource("smelting");
+  public static final Identifier ID = Mantle.getResource("smelting");
 
   private static final NonNullList<ItemStack> FUELS;
 
@@ -102,15 +105,20 @@ public class ContentSmelting extends PageContent {
   public void load() {
     super.load();
     if (!StringUtils.isEmpty(this.recipe)) {
-      ResourceLocation id = ResourceLocation.tryParse(this.recipe);
+      Identifier id = Identifier.tryParse(this.recipe);
       if (id != null) {
         Level level = Minecraft.getInstance().level;
         assert level != null;
-        RecipeHolder<?> recipe = level.getRecipeManager().byKey(id).orElse(null);
+        RecipeHolder<?> recipe = ClientRecipes.byKey(id);
         if (recipe != null && recipe.value() instanceof AbstractCookingRecipe cookingRecipe) {
-          this.input = IngredientData.getItemStackData(NonNullList.of(ItemStack.EMPTY, cookingRecipe.getIngredients().getFirst().getItems()));
-          this.cookTime = cookingRecipe.getCookingTime();
-          this.result = IngredientData.getItemStackData(cookingRecipe.getResultItem(level.registryAccess()));
+          this.cookTime = cookingRecipe.cookingTime();
+          for (RecipeDisplay display : cookingRecipe.display()) {
+            if (display instanceof FurnaceRecipeDisplay furnace) {
+              this.input = IngredientData.getItemStackData(NonNullList.of(ItemStack.EMPTY, ClientRecipes.resolve(level, furnace.ingredient()).toArray(new ItemStack[0])));
+              this.result = IngredientData.getItemStackData(NonNullList.of(ItemStack.EMPTY, ClientRecipes.resolve(level, furnace.result()).toArray(new ItemStack[0])));
+              break;
+            }
+          }
         }
       }
     }

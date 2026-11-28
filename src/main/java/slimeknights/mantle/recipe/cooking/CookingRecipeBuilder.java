@@ -5,11 +5,13 @@ import com.mojang.datafixers.util.Function6;
 import lombok.RequiredArgsConstructor;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.data.recipes.RecipeOutput;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemStackTemplate;
+import net.minecraft.world.item.crafting.AbstractCookingRecipe;
 import net.minecraft.world.item.crafting.BlastingRecipe;
 import net.minecraft.world.item.crafting.CampfireCookingRecipe;
 import net.minecraft.world.item.crafting.CookingBookCategory;
@@ -21,6 +23,9 @@ import net.minecraft.world.level.ItemLike;
 import slimeknights.mantle.data.loadable.Loadables;
 import slimeknights.mantle.recipe.data.AbstractRecipeBuilder;
 import slimeknights.mantle.recipe.helper.ItemOutput;
+import slimeknights.mantle.recipe.ingredient.IngredientHelper;
+
+import javax.annotation.Nullable;
 
 import java.util.Optional;
 
@@ -34,7 +39,8 @@ public class CookingRecipeBuilder<T extends CookingRecipeBuilder<T>> extends Abs
   protected final ItemOutput result;
   protected float experience = 1.0f;
   protected int cookingTime = 200;
-  protected Ingredient ingredient = Ingredient.EMPTY;
+  @Nullable
+  protected Ingredient ingredient = null;
   protected CookingBookCategory category = CookingBookCategory.MISC;
   protected CookingType type = CookingType.SMELTING;
   protected boolean forceItemOutput = false;
@@ -80,9 +86,9 @@ public class CookingRecipeBuilder<T extends CookingRecipeBuilder<T>> extends Abs
   }
 
   /**
-   * Sets the type of {@link #save(RecipeOutput, ResourceLocation)}.
-   * Note you can also just directly use {@link #saveSmelting(RecipeOutput, ResourceLocation)}, {@link #saveBlasting(RecipeOutput, ResourceLocation)},
-   * {@link #saveSmoking(RecipeOutput, ResourceLocation)}, and {@link #saveCampfire(RecipeOutput, ResourceLocation)} directly.
+   * Sets the type of {@link #save(RecipeOutput, Identifier)}.
+   * Note you can also just directly use {@link #saveSmelting(RecipeOutput, Identifier)}, {@link #saveBlasting(RecipeOutput, Identifier)},
+   * {@link #saveSmoking(RecipeOutput, Identifier)}, and {@link #saveCampfire(RecipeOutput, Identifier)} directly.
    */
   public T type(CookingType type) {
     this.type = type;
@@ -108,7 +114,7 @@ public class CookingRecipeBuilder<T extends CookingRecipeBuilder<T>> extends Abs
 
   /** Sets the input ingredient */
   public T requires(TagKey<Item> tag) {
-    return requires(Ingredient.of(tag));
+    return requires(Ingredient.of(IngredientHelper.itemSet(tag)));
   }
 
   /** Sets the XP gain from this recipe */
@@ -131,31 +137,31 @@ public class CookingRecipeBuilder<T extends CookingRecipeBuilder<T>> extends Abs
 
 
   /** Helper to save a recipe */
-  protected T save(RecipeOutput output, ResourceLocation id, CookingType cookingType) {
-    if (ingredient == Ingredient.EMPTY) {
+  protected T save(RecipeOutput output, Identifier id, CookingType cookingType) {
+    if (ingredient == null) {
       throw new IllegalStateException("Ingredient must be set");
     }
-    output.accept(id, cookingType.create(group, category, ingredient, result, experience, cookingTime, forceItemOutput), buildOptionalAdvancement(output, id, "cooking"));
+    output.accept(recipeKey(id), cookingType.create(group, category, ingredient, result, experience, cookingTime, forceItemOutput), buildOptionalAdvancement(output, id, "cooking"));
     return self();
   }
 
   /** Saves the smelting recipe */
-  public T saveSmelting(RecipeOutput output, ResourceLocation id) {
+  public T saveSmelting(RecipeOutput output, Identifier id) {
     return save(output, id, CookingType.SMELTING);
   }
 
   /** Saves the blasting recipe */
-  public T saveBlasting(RecipeOutput output, ResourceLocation id) {
+  public T saveBlasting(RecipeOutput output, Identifier id) {
     return save(output, id, CookingType.BLASTING);
   }
 
   /** Saves the smoking recipe */
-  public T saveSmoking(RecipeOutput output, ResourceLocation id) {
+  public T saveSmoking(RecipeOutput output, Identifier id) {
     return save(output, id, CookingType.SMOKING);
   }
 
   /** Saves the campfire recipe */
-  public T saveCampfire(RecipeOutput output, ResourceLocation id) {
+  public T saveCampfire(RecipeOutput output, Identifier id) {
     return save(output, id, CookingType.CAMPFIRE);
   }
 
@@ -165,7 +171,7 @@ public class CookingRecipeBuilder<T extends CookingRecipeBuilder<T>> extends Abs
   }
 
   @Override
-  public void save(RecipeOutput output, ResourceLocation id) {
+  public void save(RecipeOutput output, Identifier id) {
     save(output, id, type);
   }
 
@@ -177,7 +183,7 @@ public class CookingRecipeBuilder<T extends CookingRecipeBuilder<T>> extends Abs
     SMOKING(SmokingRecipe::new, SmokingResultRecipe::new),
     CAMPFIRE(CampfireCookingRecipe::new, CampfireResultRecipe::new);
 
-    private final Function6<String,CookingBookCategory,Ingredient,ItemStack,Float,Integer,Recipe<?>> vanillaConstructor;
+    private final AbstractCookingRecipe.Factory<?> vanillaConstructor;
     private final Function6<String,CookingBookCategory,Ingredient,ItemOutput,Float,Integer,Recipe<?>> mantleConstructor;
 
     /** Gets the cook time for the given serializer */
@@ -195,8 +201,8 @@ public class CookingRecipeBuilder<T extends CookingRecipeBuilder<T>> extends Abs
     /** Creates a recipe of this type */
     public Recipe<?> create(String group, CookingBookCategory category, Ingredient ingredient, ItemOutput result, float experience, int cookTime, boolean forceItemOutput) {
       // use vanilla constructor if possible
-      if (forceItemOutput || result.getValueOrTag().left().isPresent()) {
-        return vanillaConstructor.apply(group, category, ingredient, result.get(), experience, getTime(cookTime));
+      if (!forceItemOutput && result.getValueOrTag().left().isPresent()) {
+        return vanillaConstructor.create(new Recipe.CommonInfo(true), new AbstractCookingRecipe.CookingBookInfo(category, group), ingredient, ItemStackTemplate.fromNonEmptyStack(result.get()), experience, getTime(cookTime));
       } else {
         // use mantle if required
         return mantleConstructor.apply(group, category, ingredient, result, experience, getTime(cookTime));

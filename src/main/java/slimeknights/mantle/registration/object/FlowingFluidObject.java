@@ -3,7 +3,7 @@ package slimeknights.mantle.registration.object;
 import lombok.Getter;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderSet;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.block.LiquidBlock;
@@ -31,7 +31,7 @@ public class FlowingFluidObject<F extends FlowingFluid> extends FluidObject<F> {
   private final Supplier<? extends LiquidBlock> block;
 
   /** Main constructor */
-  public FlowingFluidObject(ResourceLocation id, @Nullable String tagName, Supplier<? extends FluidType> type, Holder<Fluid> still, Holder<Fluid> flowing, @Nullable Supplier<? extends LiquidBlock> block) {
+  public FlowingFluidObject(Identifier id, @Nullable String tagName, Supplier<? extends FluidType> type, Holder<Fluid> still, Holder<Fluid> flowing, @Nullable Supplier<? extends LiquidBlock> block) {
     super(id, tagName, type, still);
     this.localTag = FluidTags.create(id);
     this.flowing = flowing;
@@ -85,6 +85,6 @@ public class FlowingFluidObject<F extends FlowingFluid> extends FluidObject<F> {
 
   @Override
   public FluidIngredient ingredient() {
-    return FluidIngredient.tag(getTag());
+    return FluidIngredient.of(holderSet());
   }
 }

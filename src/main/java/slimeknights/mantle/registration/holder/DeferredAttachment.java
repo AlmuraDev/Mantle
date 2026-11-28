@@ -1,7 +1,7 @@
 package slimeknights.mantle.registration.holder;
 
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.NeoForgeRegistries;
@@ -13,7 +13,7 @@ public class DeferredAttachment<T> extends DeferredHolder<AttachmentType<?>, Att
   }
 
   /** Creates a new instance for the given resource location */
-  public static <T> DeferredAttachment<T> createType(ResourceLocation key) {
+  public static <T> DeferredAttachment<T> createType(Identifier key) {
     return createType(ResourceKey.create(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, key));
   }
 

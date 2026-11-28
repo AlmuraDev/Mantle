@@ -3,11 +3,12 @@ package slimeknights.mantle.recipe;
 
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.HolderLookup.Provider;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeInput;
 import net.minecraft.world.item.crafting.RecipeManager;
+import net.minecraft.world.item.crafting.RecipeMap;
 import net.minecraft.world.item.crafting.RecipeType;
 import slimeknights.mantle.Mantle;
 
@@ -22,7 +23,7 @@ import java.util.stream.Stream;
  */
 public interface MultiNamedRecipe<T> {
   /** Comparator to sort recipe holders, first sorting multi recipes last, then sorting by ID. */
-  Comparator<RecipeHolder<?>> RECIPE_COMPARATOR = Comparator.comparing((RecipeHolder<?> r) -> r.value() instanceof MultiNamedRecipe ? 1 : 0).thenComparing(RecipeHolder::id);
+  Comparator<RecipeHolder<?>> RECIPE_COMPARATOR = Comparator.comparing((RecipeHolder<?> r) -> r.value() instanceof MultiNamedRecipe ? 1 : 0).thenComparing(r -> r.id().identifier());
   /** Comparator to sort named recipes, first sorting multi recipes last, then sorting by ID. */
   Comparator<NamedRecipe<?>> NAMED_COMPARATOR = Comparator.comparing((NamedRecipe<?> r) -> r.recipe() instanceof MultiNamedRecipe ? 1 : 0).thenComparing(NamedRecipe::id);
 
@@ -33,10 +34,10 @@ public interface MultiNamedRecipe<T> {
    * @param provider  Registry access.
    * @return  List of recipes to display.
    */
-  List<NamedRecipe<T>> getRecipes(ResourceLocation id, HolderLookup.Provider provider);
+  List<NamedRecipe<T>> getRecipes(Identifier id, HolderLookup.Provider provider);
 
   /** Expands the multi-recipe into a stream of recipes, catching errors if any exceptions are thrown. */
-  private static <T> Stream<NamedRecipe<T>> expandMulti(HolderLookup.Provider provider, ResourceLocation id, MultiNamedRecipe<T> multi) {
+  private static <T> Stream<NamedRecipe<T>> expandMulti(HolderLookup.Provider provider, Identifier id, MultiNamedRecipe<T> multi) {
     try {
       return multi.getRecipes(id, provider).stream();
     } catch (Exception e) {
@@ -48,16 +49,16 @@ public interface MultiNamedRecipe<T> {
   /**
    * Gets a stream of recipes without names. More efficient for contexts that do not need recipe IDs such as book display.
    * @param provider     Registry provider
-   * @param manager      Recipe manager
+   * @param manager      Recipe map, from {@link RecipeManager#recipeMap()} on the server or the recipes received event on the client
    * @param type         Base recipe type to filter
    * @param recipeClass  Desired final recipe class, used to filter expanded recipes.
    * @return  Stream of recipes of the given type.
    * @param <T>  Result recipe type.
    */
-  static <T, I extends RecipeInput, R extends Recipe<I>> Stream<T> streamRecipes(HolderLookup.Provider provider, RecipeManager manager, RecipeType<R> type, Class<T> recipeClass) {
+  static <T, I extends RecipeInput, R extends Recipe<I>> Stream<T> streamRecipes(HolderLookup.Provider provider, RecipeMap manager, RecipeType<R> type, Class<T> recipeClass) {
     return manager.byType(type).stream().sorted(RECIPE_COMPARATOR).flatMap(base -> {
       if (base.value() instanceof MultiNamedRecipe<?> multi) {
-        return expandMulti(provider, base.id(), multi).map(NamedRecipe::recipe);
+        return expandMulti(provider, base.id().identifier(), multi).map(NamedRecipe::recipe);
       }
       return Stream.of(base.value());
     }).filter(recipeClass::isInstance).map(recipeClass::cast);
@@ -66,18 +67,18 @@ public interface MultiNamedRecipe<T> {
   /**
    * Gets a stream of recipes with names. Meant to collect the recipes to show in JEI.
    * @param provider     Registry provider
-   * @param manager      Recipe manager
+   * @param manager      Recipe map, from {@link RecipeManager#recipeMap()} on the server or the recipes received event on the client
    * @param type         Base recipe type to filter
    * @param recipeClass  Desired final recipe class, used to filter expanded recipes.
    * @return  Stream of recipes of the given type.
    * @param <T>  Result recipe type.
-   * @see #streamRecipes(Provider, RecipeManager, RecipeType, Class)
-   * @see #getNamedRecipes(Provider, RecipeManager, RecipeType, Class) 
+   * @see #streamRecipes(Provider, RecipeMap, RecipeType, Class)
+   * @see #getNamedRecipes(Provider, RecipeMap, RecipeType, Class) 
    */
   @SuppressWarnings("unchecked")
-  static <T, I extends RecipeInput, R extends Recipe<I>> Stream<NamedRecipe<T>> streamNamedRecipes(HolderLookup.Provider provider, RecipeManager manager, RecipeType<R> type, Class<T> recipeClass) {
+  static <T, I extends RecipeInput, R extends Recipe<I>> Stream<NamedRecipe<T>> streamNamedRecipes(HolderLookup.Provider provider, RecipeMap manager, RecipeType<R> type, Class<T> recipeClass) {
     return manager.byType(type).stream().sorted(RECIPE_COMPARATOR).flatMap(base -> {
-      ResourceLocation id = base.id();
+      Identifier id = base.id().identifier();
       Recipe<?> recipe = base.value();
       if (recipe instanceof MultiNamedRecipe<?> multi) {
         return expandMulti(provider, id, multi);
@@ -89,15 +90,15 @@ public interface MultiNamedRecipe<T> {
   /**
    * Gets a stream of recipes with names. Meant to collect the recipes to show in JEI.
    * @param provider     Registry provider
-   * @param manager      Recipe manager
+   * @param manager      Recipe map, from {@link RecipeManager#recipeMap()} on the server or the recipes received event on the client
    * @param type         Base recipe type to filter
    * @param recipeClass  Desired final recipe class, used to filter expanded recipes.
    * @return  Stream of recipes of the given type.
    * @param <T>  Result recipe type.
-   * @see #streamRecipes(Provider, RecipeManager, RecipeType, Class) 
-   * @see #streamNamedRecipes(Provider, RecipeManager, RecipeType, Class)
+   * @see #streamRecipes(Provider, RecipeMap, RecipeType, Class) 
+   * @see #streamNamedRecipes(Provider, RecipeMap, RecipeType, Class)
    */
-  static <T, I extends RecipeInput, R extends Recipe<I>> List<NamedRecipe<T>> getNamedRecipes(HolderLookup.Provider provider, RecipeManager manager, RecipeType<R> type, Class<T> recipeClass) {
+  static <T, I extends RecipeInput, R extends Recipe<I>> List<NamedRecipe<T>> getNamedRecipes(HolderLookup.Provider provider, RecipeMap manager, RecipeType<R> type, Class<T> recipeClass) {
     return streamNamedRecipes(provider, manager, type, recipeClass).toList();
   }
 
@@ -129,5 +130,20 @@ public interface MultiNamedRecipe<T> {
    */
   static <R,T> List<NamedRecipe<T>> getNamedRecipes(Stream<NamedRecipe<R>> recipes, HolderLookup.Provider provider, Class<T> recipeClass) {
     return streamNamedRecipes(recipes, provider, recipeClass).toList();
+  }
+
+  /** @see #streamRecipes(Provider, RecipeMap, RecipeType, Class) */
+  static <T, I extends RecipeInput, R extends Recipe<I>> Stream<T> streamRecipes(HolderLookup.Provider provider, RecipeManager manager, RecipeType<R> type, Class<T> recipeClass) {
+    return streamRecipes(provider, manager.recipeMap(), type, recipeClass);
+  }
+
+  /** @see #streamNamedRecipes(Provider, RecipeMap, RecipeType, Class) */
+  static <T, I extends RecipeInput, R extends Recipe<I>> Stream<NamedRecipe<T>> streamNamedRecipes(HolderLookup.Provider provider, RecipeManager manager, RecipeType<R> type, Class<T> recipeClass) {
+    return streamNamedRecipes(provider, manager.recipeMap(), type, recipeClass);
+  }
+
+  /** @see #getNamedRecipes(Provider, RecipeMap, RecipeType, Class) */
+  static <T, I extends RecipeInput, R extends Recipe<I>> List<NamedRecipe<T>> getNamedRecipes(HolderLookup.Provider provider, RecipeManager manager, RecipeType<R> type, Class<T> recipeClass) {
+    return getNamedRecipes(provider, manager.recipeMap(), type, recipeClass);
   }
 }

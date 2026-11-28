@@ -15,8 +15,8 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
-import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityReference;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attribute;
@@ -64,11 +64,11 @@ public class CombatHelper {
   /** Gets the item stack in the main hand that contributes to attributes. Exposed for benefit of Tinkers' Construct which can optimize these methods for its tools. */
   public static ItemStack getMainhandAttributeStack(LivingEntity entity) {
     // clientside does not use last item stack, so our best choice is the mainhand stack
-    if (entity.level().isClientSide) {
+    if (entity.level().isClientSide()) {
       return entity.getMainHandItem();
     }
     // serverside, use the last item stack instead of the current. Should be the same, but if they mismatch then last item stack has correct attributes
-    return entity.getLastHandItem(EquipmentSlot.MAINHAND);
+    return entity.lastEquipmentItems.getOrDefault(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
   }
 
   /**
@@ -217,8 +217,8 @@ public class CombatHelper {
 
       // reflect projectiles
       Level level = player.level();
-      if (target.getType().is(EntityTypeTags.REDIRECTABLE_PROJECTILE) && target instanceof Projectile projectile) {
-        if (projectile.deflect(ProjectileDeflection.AIM_DEFLECT, player, player, true)) {
+      if (target.is(EntityTypeTags.REDIRECTABLE_PROJECTILE) && target instanceof Projectile projectile) {
+        if (projectile.deflect(ProjectileDeflection.AIM_DEFLECT, player, EntityReference.of(player), true, 1.0)) {
           level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.PLAYER_ATTACK_NODAMAGE, player.getSoundSource());
           return true;
         }
@@ -238,7 +238,7 @@ public class CombatHelper {
         damage += stack.getItem().getAttackDamageBonus(target, damage, damageSource);
 
         // find critical
-        boolean critical = fullyCharged && player.fallDistance > 0 && !player.onGround() && !player.onClimbable() && !player.isSprinting() && !player.isInWater() && !player.hasEffect(MobEffects.BLINDNESS) && !player.isPassenger() && targetLiving != null;
+        boolean critical = fullyCharged && player.fallDistance > 0 && !player.onGround() && !player.onClimbable() && !player.isSprinting() && !player.isInWater() && !player.isMobilityRestricted() && !player.isPassenger() && targetLiving != null;
         CriticalHitEvent critEvent = CommonHooks.fireCriticalHit(player, target, critical, critical ? 1.5f : 1f);
         critical = critEvent.isCriticalHit();
         if (critical) {
@@ -249,7 +249,7 @@ public class CombatHelper {
         float combinedDamage = damage + enchantmentDamage;
 
         // check if we can do a sweep attack
-        boolean canSweep = fullyCharged && !sprinting && !(critical && critEvent.disableSweep()) && player.onGround() && (player.walkDist - player.walkDistO) < player.getSpeed() && stack.canPerformAction(ItemAbilities.SWORD_SWEEP);
+        boolean canSweep = fullyCharged && !sprinting && !(critical && critEvent.disableSweep()) && player.onGround() && player.getKnownMovement().horizontalDistanceSqr() < Mth.square(player.getSpeed() * 2.5) && stack.canPerformAction(ItemAbilities.SWORD_SWEEP);
         SweepAttackEvent sweepEvent = CommonHooks.fireSweepAttack(player, target, canSweep);
         canSweep = sweepEvent.isSweeping();
 
@@ -269,13 +269,13 @@ public class CombatHelper {
             AttributeInstance knockbackAttribute = targetLiving.getAttribute(Attributes.KNOCKBACK_RESISTANCE);
             if (knockbackAttribute != null && !knockbackAttribute.hasModifier(ANTI_KNOCKBACK_MODIFIER.id())) {
               knockbackAttribute.addTransientModifier(ANTI_KNOCKBACK_MODIFIER);
-              hit = target.hurt(damageSource, combinedDamage);
+              hit = target.hurtOrSimulate(damageSource, combinedDamage);
               knockbackAttribute.removeModifier(ANTI_KNOCKBACK_MODIFIER);
               break applyHit;
             }
           }
           // standard hit if no need for no-knockback hit
-          hit = target.hurt(damageSource, combinedDamage);
+          hit = target.hurtOrSimulate(damageSource, combinedDamage);
         }
 
         // apply hit effects
@@ -289,6 +289,8 @@ public class CombatHelper {
             if (server != null) {
               knockback = EnchantmentHelper.modifyKnockback(server, stack, target, damageSource, knockback);
             }
+            // vanilla halves knockback in the getter now
+            knockback /= 2;
           } else {
             // call the hook directly in case it has additional logic
             knockback = player.getKnockback(target, damageSource);
@@ -296,9 +298,9 @@ public class CombatHelper {
           // apply knockback
           if (knockback > 0) {
             if (targetLiving != null) {
-              targetLiving.knockback(knockback * 0.5f, Mth.sin(player.getYRot() * TO_RADIAN), -Mth.cos(player.getYRot() * TO_RADIAN));
+              targetLiving.knockback(knockback, Mth.sin(player.getYRot() * TO_RADIAN), -Mth.cos(player.getYRot() * TO_RADIAN), damageSource, combinedDamage);
             } else {
-              target.push(-Mth.sin(player.getYRot() * TO_RADIAN) * knockback * 0.5F, 0.1, Mth.cos(player.getYRot() * TO_RADIAN) * knockback * 0.5f);
+              target.push(-Mth.sin(player.getYRot() * TO_RADIAN) * knockback, 0.1, Mth.cos(player.getYRot() * TO_RADIAN) * knockback);
             }
 
             player.setDeltaMovement(player.getDeltaMovement().multiply(0.6D, 1.0D, 0.6D));
@@ -315,22 +317,25 @@ public class CombatHelper {
               if (living != player && living != target && !player.isAlliedTo(living) && (!(living instanceof ArmorStand armorStand) || !armorStand.isMarker()) && player.distanceToSqr(living) < entityReachSq) {
                 // apply enchantments to each AOE target
                 float targetDamage = player.getEnchantedDamage(living, sweepDamage, damageSource) * cooldown;
-                living.knockback(0.4f, Mth.sin(player.getYRot() * TO_RADIAN), -Mth.cos(player.getYRot() * TO_RADIAN));
-                living.hurt(damageSource, targetDamage);
-                if (server != null) {
+                if (server != null && living.hurtServer(server, damageSource, targetDamage)) {
+                  living.knockback(0.4f, Mth.sin(player.getYRot() * TO_RADIAN), -Mth.cos(player.getYRot() * TO_RADIAN), damageSource, targetDamage);
                   EnchantmentHelper.doPostAttackEffects(server, living, damageSource);
                 }
               }
             }
             // sweep effects
             level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.PLAYER_ATTACK_SWEEP, player.getSoundSource(), 1.0F, 1.0F);
-            player.sweepAttack();
+            if (server != null) {
+              double dx = -Mth.sin(player.getYRot() * TO_RADIAN);
+              double dz = Mth.cos(player.getYRot() * TO_RADIAN);
+              server.sendParticles(ParticleTypes.SWEEP_ATTACK, player.getX() + dx, player.getY(0.5), player.getZ() + dz, 0, dx, 0.0, dz, 0.0);
+            }
           }
 
           // sync player motion
-          if (target instanceof ServerPlayer playerTarget && target.hurtMarked) {
+          if (target instanceof ServerPlayer playerTarget && target.syncVelocity) {
             playerTarget.connection.send(new ClientboundSetEntityMotionPacket(target));
-            target.hurtMarked = false;
+            target.syncVelocity = false;
             target.setDeltaMovement(movement);
           }
 
@@ -362,9 +367,9 @@ public class CombatHelper {
             if (parent != null) {
               didUseWeapon = stack.hurtEnemy(parent, player);
             }
-            EnchantmentHelper.doPostAttackEffects(server, target, damageSource);
+            EnchantmentHelper.doPostAttackEffectsWithItemSource(server, target, damageSource, stack);
           }
-          if (!level.isClientSide && !stack.isEmpty() && parent != null) {
+          if (!level.isClientSide() && !stack.isEmpty() && parent != null) {
             if (didUseWeapon) {
               stack.postHurtEnemy(parent, player);
             }
@@ -404,7 +409,7 @@ public class CombatHelper {
 
   /** Makes a damage source from the given key */
   public static Holder<DamageType> damageType(RegistryAccess access, ResourceKey<DamageType> key) {
-    return access.registryOrThrow(Registries.DAMAGE_TYPE).getHolderOrThrow(key);
+    return access.lookupOrThrow(Registries.DAMAGE_TYPE).getOrThrow(key);
   }
 
   /** Makes a damage source from the given key */

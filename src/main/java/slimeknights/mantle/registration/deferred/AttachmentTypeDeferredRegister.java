@@ -2,7 +2,7 @@ package slimeknights.mantle.registration.deferred;
 
 import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -20,7 +20,7 @@ public class AttachmentTypeDeferredRegister extends DeferredRegister<AttachmentT
 
   @SuppressWarnings("unchecked")
   @Override
-  protected <I extends AttachmentType<?>> DeferredHolder<AttachmentType<?>, I> createHolder(ResourceKey<? extends Registry<AttachmentType<?>>> registryKey, ResourceLocation key) {
+  protected <I extends AttachmentType<?>> DeferredHolder<AttachmentType<?>, I> createHolder(ResourceKey<? extends Registry<AttachmentType<?>>> registryKey, Identifier key) {
     // should be fine as AttachmentType is final
     return (DeferredHolder<AttachmentType<?>, I>) DeferredAttachment.createType(ResourceKey.create(registryKey, key));
   }
@@ -28,7 +28,7 @@ public class AttachmentTypeDeferredRegister extends DeferredRegister<AttachmentT
   /** @deprecated use {@link #registerType(String, Supplier)} or one of the specialied helpers */
   @Deprecated
   @Override
-  public <I extends AttachmentType<?>> DeferredHolder<AttachmentType<?>, I> register(String name, Function<ResourceLocation, ? extends I> func) {
+  public <I extends AttachmentType<?>> DeferredHolder<AttachmentType<?>, I> register(String name, Function<Identifier, ? extends I> func) {
     return super.register(name, func);
   }
 

@@ -5,7 +5,7 @@ import net.minecraft.core.Registry;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.fluids.crafting.FluidIngredient;
 import net.neoforged.neoforge.fluids.crafting.FluidIngredientType;
 import net.neoforged.neoforge.registries.DeferredHolder;
@@ -27,7 +27,7 @@ public class FluidIngredientDeferredRegister extends DeferredRegister<FluidIngre
 
   @SuppressWarnings("unchecked")
   @Override
-  protected <I extends FluidIngredientType<?>> DeferredHolder<FluidIngredientType<?>, I> createHolder(ResourceKey<? extends Registry<FluidIngredientType<?>>> registryKey, ResourceLocation key) {
+  protected <I extends FluidIngredientType<?>> DeferredHolder<FluidIngredientType<?>, I> createHolder(ResourceKey<? extends Registry<FluidIngredientType<?>>> registryKey, Identifier key) {
     // this should be fine as FluidIngredientType is a record
     return (DeferredHolder<FluidIngredientType<?>, I>) DeferredFluidIngredient.createType(ResourceKey.create(registryKey, key));
   }
@@ -35,7 +35,7 @@ public class FluidIngredientDeferredRegister extends DeferredRegister<FluidIngre
   /** @deprecated use {@link #register(String, MapCodec, StreamCodec)} */
   @Deprecated
   @Override
-  public <I extends FluidIngredientType<?>> DeferredHolder<FluidIngredientType<?>, I> register(String name, Function<ResourceLocation, ? extends I> func) {
+  public <I extends FluidIngredientType<?>> DeferredHolder<FluidIngredientType<?>, I> register(String name, Function<Identifier, ? extends I> func) {
     return super.register(name, func);
   }
 

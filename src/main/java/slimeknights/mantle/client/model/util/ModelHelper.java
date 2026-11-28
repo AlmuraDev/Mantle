@@ -7,11 +7,14 @@ import lombok.NoArgsConstructor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.client.resources.model.ResolvedModel;
+import net.minecraft.client.resources.model.UnbakedModel;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.minecraft.util.GsonHelper;
 import net.minecraft.world.level.block.Block;
 
+import javax.annotation.Nullable;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -20,7 +23,7 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public class ModelHelper {
-  private static final Map<Block,ResourceLocation> TEXTURE_NAME_CACHE = new ConcurrentHashMap<>();
+  private static final Map<Block,Identifier> TEXTURE_NAME_CACHE = new ConcurrentHashMap<>();
   /** Listener instance to clear cache */
   public static final ResourceManagerReloadListener LISTENER = manager -> TEXTURE_NAME_CACHE.clear();
 
@@ -30,8 +33,8 @@ public class ModelHelper {
    * @return Texture name for the block
    */
   @SuppressWarnings("deprecation")
-  private static ResourceLocation getParticleTextureInternal(Block block) {
-    TextureAtlasSprite particle = Minecraft.getInstance().getModelManager().getBlockModelShaper().getBlockModel(block.defaultBlockState()).getParticleIcon();
+  private static Identifier getParticleTextureInternal(Block block) {
+    TextureAtlasSprite particle = Minecraft.getInstance().getModelManager().getBlockStateModelSet().getParticleMaterial(block.defaultBlockState()).sprite();
     //noinspection ConstantConditions  dumb mods returning null particle icons
     if (particle != null) {
       return particle.contents().name();
@@ -44,8 +47,28 @@ public class ModelHelper {
    * @param block Block to fetch
    * @return Texture name for the block
    */
-  public static ResourceLocation getParticleTexture(Block block) {
+  public static Identifier getParticleTexture(Block block) {
     return TEXTURE_NAME_CACHE.computeIfAbsent(block, ModelHelper::getParticleTextureInternal);
+  }
+
+  /* Models */
+
+  /**
+   * Finds the closest model in the chain of the given model with the given unbaked model type
+   * @param model  Model to search, starting with the model itself and then going through its parents
+   * @param type   Unbaked model type to find
+   * @return  Unbaked model of the given type, or null if none is found
+   */
+  @Nullable
+  public static <T extends UnbakedModel> T findWrapped(@Nullable ResolvedModel model, Class<T> type) {
+    while (model != null) {
+      UnbakedModel wrapped = model.wrapped();
+      if (type.isInstance(wrapped)) {
+        return type.cast(wrapped);
+      }
+      model = model.parent();
+    }
+    return null;
   }
 
   /* JSON */

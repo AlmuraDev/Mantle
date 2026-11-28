@@ -9,13 +9,18 @@ import com.google.gson.JsonParseException;
 import com.google.gson.JsonPrimitive;
 import lombok.Getter;
 import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.Holder;
 import net.minecraft.core.NonNullList;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.StringUtil;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ItemLore;
+import net.minecraft.world.item.crafting.display.SlotDisplayContext;
+import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.common.crafting.SizedIngredient;
 import slimeknights.mantle.client.SafeClientAccess;
 import slimeknights.mantle.client.book.repository.BookRepository;
@@ -26,7 +31,6 @@ import slimeknights.mantle.util.typed.TypedMap;
 
 import java.lang.reflect.Type;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 
 /** Represents an item or list of items parsed from an ingredient */
@@ -67,7 +71,7 @@ public class IngredientData implements IDataElement {
         continue;
       }
 
-      Collections.addAll(stacks, ingredient.getItems());
+      stacks.addAll(getDisplayStacks(ingredient));
     }
 
     if(ingredients == null || stacks.isEmpty() || !StringUtil.isNullOrEmpty(error)) {
@@ -76,6 +80,23 @@ public class IngredientData implements IDataElement {
     }
 
     items = NonNullList.of(getMissingItem(), stacks.toArray(new ItemStack[0]));
+  }
+
+  /** Gets all stacks displayed by the given ingredient */
+  private static List<ItemStack> getDisplayStacks(SizedIngredient ingredient) {
+    List<ItemStack> stacks;
+    Level level = Minecraft.getInstance().level;
+    if (level != null) {
+      // display resolves custom ingredients with their components, but needs registries for tags
+      stacks = ingredient.ingredient().display().resolveForStacks(SlotDisplayContext.fromLevel(level));
+    } else {
+      stacks = ingredient.ingredient().items().map(Holder::value).map(Item::getDefaultInstance).toList();
+    }
+    int count = ingredient.count();
+    if (count != 1) {
+      stacks = stacks.stream().map(stack -> stack.copyWithCount(count)).toList();
+    }
+    return stacks;
   }
 
   private ItemStack getMissingItem() {

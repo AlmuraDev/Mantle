@@ -3,15 +3,20 @@ package slimeknights.mantle.util;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
+import com.google.gson.JsonDeserializationContext;
+import com.google.gson.JsonDeserializer;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
+import com.google.gson.JsonPrimitive;
+import com.google.gson.JsonSerializationContext;
+import com.google.gson.JsonSerializer;
 import com.google.gson.JsonSyntaxException;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.JsonOps;
-import net.minecraft.ResourceLocationException;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.IdentifierException;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.util.GsonHelper;
@@ -24,6 +29,7 @@ import slimeknights.mantle.data.loadable.Loadable;
 import javax.annotation.Nullable;
 import java.io.IOException;
 import java.io.Reader;
+import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -39,9 +45,22 @@ import java.util.function.Function;
 public class JsonHelper {
   private JsonHelper() {}
 
+  /** GSON serializer for identifiers, as vanilla no longer provides one */
+  private static class IdentifierSerializer implements JsonDeserializer<Identifier>, JsonSerializer<Identifier> {
+    @Override
+    public Identifier deserialize(JsonElement json, Type type, JsonDeserializationContext context) throws JsonParseException {
+      return Identifier.parse(GsonHelper.convertToString(json, "location"));
+    }
+
+    @Override
+    public JsonElement serialize(Identifier id, Type type, JsonSerializationContext context) {
+      return new JsonPrimitive(id.toString());
+    }
+  }
+
   /** Default GSON instance, use instead of creating a new instance unless you need additional type adapaters */
   public static final Gson DEFAULT_GSON = (new GsonBuilder())
-    .registerTypeAdapter(ResourceLocation.class, new ResourceLocation.Serializer())
+    .registerTypeAdapter(Identifier.class, new IdentifierSerializer())
     .setPrettyPrinting()
     .disableHtmlEscaping()
     .create();
@@ -159,11 +178,11 @@ public class JsonHelper {
    * @param key   Key to fetch
    * @return  Resource location parsed
    */
-  public static ResourceLocation parseResourceLocation(String text, String key) {
-    // basically ResourceLocation#tryBySeparator, but with a JSON exception instead of being nullable for the sake of the wrapped exception
+  public static Identifier parseResourceLocation(String text, String key) {
+    // basically Identifier#tryBySeparator, but with a JSON exception instead of being nullable for the sake of the wrapped exception
     try {
-      return ResourceLocation.bySeparator(text, ':');
-    } catch (ResourceLocationException ex) {
+      return Identifier.bySeparator(text, ':');
+    } catch (IdentifierException ex) {
       throw new JsonSyntaxException("Expected " + key + " to be a resource location, was '" + text + "'", ex);
     }
   }
@@ -174,7 +193,7 @@ public class JsonHelper {
    * @param key   Key to fetch
    * @return  Resource location parsed
    */
-  public static ResourceLocation getResourceLocation(JsonObject json, String key) {
+  public static Identifier getResourceLocation(JsonObject json, String key) {
     return parseResourceLocation(GsonHelper.getAsString(json, key), key);
   }
 
@@ -187,7 +206,7 @@ public class JsonHelper {
    */
   @Contract("_,_,!null -> !null")
   @Nullable
-  public static ResourceLocation getResourceLocation(JsonObject json, String key, @Nullable ResourceLocation fallback) {
+  public static Identifier getResourceLocation(JsonObject json, String key, @Nullable Identifier fallback) {
     if (json.has(key)) {
       return getResourceLocation(json, key);
     }
@@ -200,7 +219,7 @@ public class JsonHelper {
    * @param key   Key to fetch
    * @return  Resource location parsed
    */
-  public static ResourceLocation convertToResourceLocation(JsonElement json, String key) {
+  public static Identifier convertToResourceLocation(JsonElement json, String key) {
     return parseResourceLocation(GsonHelper.convertToString(json, key), key);
   }
 
@@ -223,7 +242,7 @@ public class JsonHelper {
    * @return  JSON object, or null if failed to parse
    */
   @Nullable
-  public static JsonObject getJson(Resource resource, ResourceLocation location) {
+  public static JsonObject getJson(Resource resource, Identifier location) {
     try (Reader reader = resource.openAsReader()) {
       return GsonHelper.parse(reader);
     } catch (JsonParseException | IOException e) {
@@ -236,9 +255,9 @@ public class JsonHelper {
   public static List<JsonObject> getFileInAllDomainsAndPacks(ResourceManager manager, String path, @Nullable String preferredPath) {
     return manager
       .getNamespaces().stream()
-      .filter(ResourceLocation::isValidNamespace)
+      .filter(Identifier::isValidNamespace)
       .flatMap(namespace -> {
-        ResourceLocation location = ResourceLocation.fromNamespaceAndPath(namespace, path);
+        Identifier location = Identifier.fromNamespaceAndPath(namespace, path);
         return manager.getResourceStack(location).stream()
           .map(preferredPath != null ? resource -> {
             Mantle.logger.warn("Using deprecated path {} in pack {} - use {}:{} instead", location, resource.sourcePackId(), location.getNamespace(), preferredPath);
@@ -265,12 +284,12 @@ public class JsonHelper {
    * @param extension   Extension to trim
    * @return  Localized location
    */
-  public static ResourceLocation localize(ResourceLocation location, String folder, String extension) {
+  public static Identifier localize(Identifier location, String folder, String extension) {
     return location.withPath(localize(location.getPath(), folder, extension));
   }
 
   /** Wraps the given resource location in the given prefix and suffix */
-  public static ResourceLocation wrap(ResourceLocation location, String prefix, String suffix) {
+  public static Identifier wrap(Identifier location, String prefix, String suffix) {
     return location.withPath(prefix + location.getPath() + suffix);
   }
 

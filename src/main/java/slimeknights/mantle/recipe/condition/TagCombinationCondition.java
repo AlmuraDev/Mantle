@@ -5,7 +5,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
 import net.neoforged.neoforge.common.conditions.ICondition;
 import slimeknights.mantle.data.codec.MantleCodecs;
@@ -27,8 +27,8 @@ import java.util.function.Function;
 public record TagCombinationCondition<T>(List<TagKey<T>> match, @Nullable TagKey<T> ignore) implements ICondition {
   public static final MapCodec<TagCombinationCondition<?>> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
     MantleCodecs.REGISTRY_FIELD.forGetter(c -> c.match.getFirst().registry()),
-    ResourceLocation.CODEC.listOf().fieldOf("match").forGetter(c -> c.match.stream().map(TagKey::location).toList()),
-    ResourceLocation.CODEC.optionalFieldOf("ignore").forGetter(c -> c.ignore != null ? Optional.of(c.ignore.location()) : Optional.empty())
+    Identifier.CODEC.listOf().fieldOf("match").forGetter(c -> c.match.stream().map(TagKey::location).toList()),
+    Identifier.CODEC.optionalFieldOf("ignore").forGetter(c -> c.ignore != null ? Optional.of(c.ignore.location()) : Optional.empty())
   ).apply(instance, TagCombinationCondition::of));
 
   public TagCombinationCondition {
@@ -38,9 +38,9 @@ public record TagCombinationCondition<T>(List<TagKey<T>> match, @Nullable TagKey
   }
 
   /** Creates an instance from the given registry key and list of names */
-  private static <T> TagCombinationCondition<T> of(ResourceKey<? extends Registry<?>> registry, List<ResourceLocation> match, Optional<ResourceLocation> ignore) {
+  private static <T> TagCombinationCondition<T> of(ResourceKey<? extends Registry<?>> registry, List<Identifier> match, Optional<Identifier> ignore) {
     ResourceKey<? extends Registry<T>> casted = RegistryHelper.castKey(registry);
-    Function<ResourceLocation, TagKey<T>> create = id -> TagKey.create(casted, id);
+    Function<Identifier, TagKey<T>> create = id -> TagKey.create(casted, id);
     return new TagCombinationCondition<>(match.stream().map(create).toList(), ignore.map(create).orElse(null));
   }
 

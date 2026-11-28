@@ -9,7 +9,6 @@ import net.minecraft.world.item.alchemy.Potion;
 import net.minecraft.world.item.alchemy.PotionContents;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.Objects;
 
 /** Subtype interpreter for potion buckets and potion fluids. */
 public record PotionSubtypeInterpreter<T extends DataComponentHolder>() implements ISubtypeInterpreter<T> {
@@ -19,9 +18,4 @@ public record PotionSubtypeInterpreter<T extends DataComponentHolder>() implemen
     return stack.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY).potion().orElse(null);
   }
 
-  @Override
-  public String getLegacyStringSubtypeInfo(T stack, UidContext context) {
-    Holder<Potion> potion = getSubtypeData(stack, context);
-    return potion == null ? "" : Objects.requireNonNull(potion.getKey()).toString();
-  }
 }

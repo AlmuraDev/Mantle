@@ -7,12 +7,11 @@ import mezz.jei.api.gui.widgets.IRecipeExtrasBuilder;
 import mezz.jei.api.helpers.IGuiHelper;
 import mezz.jei.api.neoforge.NeoForgeTypes;
 import mezz.jei.api.recipe.IFocusGroup;
-import net.minecraft.client.Minecraft;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderSet;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -20,16 +19,18 @@ import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.Fluids;
-import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.common.Tags;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.FluidType;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
-import net.neoforged.neoforge.fluids.capability.IFluidHandlerItem;
 import net.neoforged.neoforge.fluids.crafting.SizedFluidIngredient;
 import net.neoforged.neoforge.registries.holdersets.NotHolderSet;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
+import net.neoforged.neoforge.transfer.item.ItemStacksResourceHandler;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
 import slimeknights.mantle.Mantle;
 import slimeknights.mantle.datagen.MantleTags;
+import slimeknights.mantle.fluid.FluidTransferHelper;
 import slimeknights.mantle.fluid.MantleFluids;
 import slimeknights.mantle.fluid.transfer.EmptyPotionTransfer;
 import slimeknights.mantle.fluid.transfer.FillFluidCopyDataTransfer;
@@ -49,12 +50,12 @@ import java.util.Objects;
 public class FluidContainerTransferCategory extends NamedRecipeCategory<IDisplayFluidTransfer> {
 
   private static final Component TITLE = Mantle.makeComponent("jei", "fluid_transfer");
-  private static final ResourceLocation SCALA_SPRITE = Mantle.getResource("jei/scala");
+  private static final Identifier SCALA_SPRITE = Mantle.getResource("jei/scala");
 
   private final IDrawable scala;
   public FluidContainerTransferCategory(IGuiHelper guiHelper) {
     super(MantleJEIConstants.FLUID_TRANSFER, TITLE, guiHelper.createDrawableItemLike(Items.POTION), 68, 37);
-    this.scala = guiHelper.createDrawableSprite(Minecraft.getInstance().getGuiSprites().textureAtlas, SCALA_SPRITE, 16, 16);
+    this.scala = guiHelper.createDrawableSprite(SCALA_SPRITE, 16, 16);
   }
 
   @Override
@@ -102,27 +103,35 @@ public class FluidContainerTransferCategory extends NamedRecipeCategory<IDisplay
     List<NamedRecipe<IDisplayFluidTransfer>> recipes = new ArrayList<>();
     // add recipes for emptying filled containers, as simple as draining the default instance for all it's worth
     for (Holder<Item> item : BuiltInRegistries.ITEM.getTagOrEmpty(MantleTags.Items.FILLED_FLUID_CONTAINERS)) {
-      ItemStack filled = new ItemStack(item);
-      IFluidHandlerItem fluidHander = filled.getCapability(Capabilities.FluidHandler.ITEM);
-      if (fluidHander != null && fluidHander.getTanks() > 0) {
-        FluidStack fluid = fluidHander.drain(fluidHander.getTankCapacity(0), FluidAction.EXECUTE);
-        if (!fluid.isEmpty()) {
-          recipes.add(
-            NamedRecipe.of(Objects.requireNonNull(item.getKey()).location().withPrefix("/"), List.of(),
-            IDisplayFluidTransfer.builder()
-              .inputItem(new ItemStack(item))
-              .inputFluid(fluid)
-              .resultItem(fluidHander.getContainer())
-              .build()));
+      ItemStacksResourceHandler inventory = FluidTransferHelper.singleItemInventory(new ItemStack(item));
+      ResourceHandler<FluidResource> fluidHander = FluidTransferHelper.getItemHandler(inventory);
+      if (fluidHander != null && fluidHander.size() > 0) {
+        FluidResource resource = fluidHander.getResource(0);
+        if (!resource.isEmpty()) {
+          int drained;
+          try (Transaction transaction = Transaction.openRoot()) {
+            drained = fluidHander.extract(0, resource, Integer.MAX_VALUE, transaction);
+            transaction.commit();
+          }
+          if (drained > 0) {
+            FluidStack fluid = resource.toStack(drained);
+            recipes.add(
+              NamedRecipe.of(Objects.requireNonNull(item.getKey()).identifier().withPrefix("/"), List.of(),
+              IDisplayFluidTransfer.builder()
+                .inputItem(new ItemStack(item))
+                .inputFluid(fluid)
+                .resultItem(FluidTransferHelper.getContainer(inventory))
+                .build()));
+          }
         }
       }
     }
     // add recipes for filling empty containers such as buckets, just try filling with every fluid
     for (Holder<Item> item : BuiltInRegistries.ITEM.getTagOrEmpty(MantleTags.Items.EMPTY_FLUID_CONTAINERS)) {
       ItemStack empty = new ItemStack(item);
-      IFluidHandlerItem fluidHander = empty.getCapability(Capabilities.FluidHandler.ITEM);
-      if (fluidHander != null && fluidHander.getTanks() > 0) {
-        int size = fluidHander.getTankCapacity(0);
+      ResourceHandler<FluidResource> fluidHander = FluidTransferHelper.getItemHandler(FluidTransferHelper.singleItemInventory(empty));
+      if (fluidHander != null && fluidHander.size() > 0) {
+        int size = fluidHander.getCapacityAsInt(0, FluidResource.EMPTY);
         if (size > 0) {
           int fluidSize = BuiltInRegistries.FLUID.size();
           List<ItemStack> filled = new ArrayList<>(fluidSize);
@@ -130,11 +139,16 @@ public class FluidContainerTransferCategory extends NamedRecipeCategory<IDisplay
           for (Fluid fluid : BuiltInRegistries.FLUID) {
             if (fluid == Fluids.EMPTY || !fluid.isSource(fluid.defaultFluidState()) || fluid.is(MantleTags.Fluids.HIDE_IN_DISPLAY)) continue;
             FluidStack stack = new FluidStack(fluid, size);
-            ItemStack copy = empty.copy();
-            fluidHander = copy.getCapability(Capabilities.FluidHandler.ITEM);
+            ItemStacksResourceHandler inventory = FluidTransferHelper.singleItemInventory(empty);
+            fluidHander = FluidTransferHelper.getItemHandler(inventory);
             assert fluidHander != null;
-            if (fluidHander.fill(stack, FluidAction.EXECUTE) == size) {
-              filled.add(fluidHander.getContainer());
+            int inserted;
+            try (Transaction transaction = Transaction.openRoot()) {
+              inserted = fluidHander.insert(FluidResource.of(stack), size, transaction);
+              transaction.commit();
+            }
+            if (inserted == size) {
+              filled.add(FluidTransferHelper.getContainer(inventory));
               fluids.add(stack);
             }
           }
@@ -142,7 +156,7 @@ public class FluidContainerTransferCategory extends NamedRecipeCategory<IDisplay
             filled = List.copyOf(filled);
             fluids = List.copyOf(fluids);
             List<ItemStack> emptyList = List.of(empty);
-            ResourceLocation baseKey = Objects.requireNonNull(item.getKey()).location().withPrefix("/");
+            Identifier baseKey = Objects.requireNonNull(item.getKey()).identifier().withPrefix("/");
             recipes.add(NamedRecipe.of(
               baseKey.withSuffix("/filling"), List.of(),
               IDisplayFluidTransfer.builder()
@@ -166,7 +180,7 @@ public class FluidContainerTransferCategory extends NamedRecipeCategory<IDisplay
       }
       // if the potion is active, add a fake recipe for filling and emptying its bucket since that is handled via bucket logic but hidden in bucket recipe
       if (MantleFluids.potion.isBound()) {
-        ResourceLocation base = MantleFluids.potion.id().withPrefix("/");
+        Identifier base = MantleFluids.potion.id().withPrefix("/");
         recipes.add(NamedRecipe.of(
           base.withPrefix("/draining"), List.of(),
           new EmptyPotionTransfer(Ingredient.of(MantleFluids.potion), ItemOutput.fromItem(Items.BUCKET), FluidType.BUCKET_VOLUME))
@@ -176,8 +190,8 @@ public class FluidContainerTransferCategory extends NamedRecipeCategory<IDisplay
           new FillFluidCopyDataTransfer(
             Ingredient.of(Items.BUCKET), ItemOutput.fromItem(MantleFluids.potion),
             new SizedFluidIngredient(PotionFluidIngredient.of(
-              new NotHolderSet<>(BuiltInRegistries.POTION.asLookup(), HolderSet.direct(Potions.WATER)),
-              BuiltInRegistries.FLUID.getOrCreateTag(Tags.Fluids.POTION)
+              new NotHolderSet<>(BuiltInRegistries.POTION, HolderSet.direct(Potions.WATER)),
+              Tags.Fluids.POTION
             ), FluidType.BUCKET_VOLUME)))
         );
       }

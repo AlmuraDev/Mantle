@@ -5,7 +5,7 @@ import net.minecraft.core.Registry;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import slimeknights.mantle.data.loadable.primitive.ResourceLocationLoadable;
 import slimeknights.mantle.util.typed.TypedMap;
 
@@ -18,12 +18,12 @@ public interface HolderLoadable<T> extends ResourceLocationLoadable<Holder<T>> {
   StreamCodec<RegistryFriendlyByteBuf,Holder<T>> streamCodec();
 
   @Override
-  default ResourceLocation getKey(Holder<T> holder, TypedMap context) {
+  default Identifier getKey(Holder<T> holder, TypedMap context) {
     ResourceKey<T> key = holder.getKey();
     if (key != null) {
-      return key.location();
+      return key.identifier();
     }
-    throw new RuntimeException("Holder " + holder + " of registry " + key().location() + " has no key");
+    throw new RuntimeException("Holder " + holder + " of registry " + key().identifier() + " has no key");
   }
 
   @Override

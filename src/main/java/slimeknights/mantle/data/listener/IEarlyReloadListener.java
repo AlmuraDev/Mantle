@@ -2,7 +2,6 @@ package slimeknights.mantle.data.listener;
 
 import net.minecraft.server.packs.resources.PreparableReloadListener;
 import net.minecraft.server.packs.resources.ResourceManager;
-import net.minecraft.util.profiling.ProfilerFiller;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
@@ -13,7 +12,8 @@ import java.util.concurrent.Executor;
  */
 public interface IEarlyReloadListener extends PreparableReloadListener {
   @Override
-  default CompletableFuture<Void> reload(PreparationBarrier stage, ResourceManager resourceManager, ProfilerFiller preparationsProfiler, ProfilerFiller reloadProfiler, Executor backgroundExecutor, Executor gameExecutor) {
+  default CompletableFuture<Void> reload(SharedState currentReload, Executor backgroundExecutor, PreparationBarrier stage, Executor gameExecutor) {
+    ResourceManager resourceManager = currentReload.resourceManager();
     return CompletableFuture.runAsync(() -> {
       this.onResourceManagerReload(resourceManager);
     }, backgroundExecutor).thenCompose(stage::wait);

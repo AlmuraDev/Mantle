@@ -1,6 +1,7 @@
 package slimeknights.mantle.block;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Containers;
 import net.minecraft.world.InteractionResult;
@@ -14,13 +15,14 @@ import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.neoforged.neoforge.capabilities.Capabilities;
-import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
 import slimeknights.mantle.inventory.BaseContainerMenu;
 
 import javax.annotation.Nullable;
 
 /**
- * Base class for blocks with an inventory. Can be used with any block that is {@link MenuProvider} and exposes an {@link Capabilities.ItemHandler#BLOCK} capability.
+ * Base class for blocks with an inventory. Can be used with any block that is {@link MenuProvider} and exposes an {@link Capabilities.Item#BLOCK} capability.
  * @see slimeknights.mantle.block.entity.InventoryBlockEntity
  */
 @SuppressWarnings("WeakerAccess")
@@ -70,26 +72,21 @@ public abstract class InventoryBlock extends Block implements EntityBlock {
   /* Inventory handling */
 
   @Override
-  public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean isMoving) {
-    if (state.getBlock() != newState.getBlock()) {
-      IItemHandler inventory = level.getCapability(Capabilities.ItemHandler.BLOCK, pos, null);
-      if (inventory != null) {
-        dropInventoryItems(state, level, pos, inventory);
-        level.updateNeighbourForOutputSignal(pos, this);
-      }
-    }
-    super.onRemove(state, level, pos, newState, isMoving);
+  protected void affectNeighborsAfterRemoval(BlockState state, ServerLevel level, BlockPos pos, boolean movedByPiston) {
+    // items are dropped by the block entity before removal, see InventoryBlockEntity#preRemoveSideEffects
+    Containers.updateNeighboursAfterDestroy(state, level, pos);
   }
 
   /**
    * Called when the block is replaced to drop contained items.
+   * Called by {@link slimeknights.mantle.block.entity.InventoryBlockEntity#preRemoveSideEffects(BlockPos, BlockState)}, other block entities need to call it themselves.
    * @param state       Block state
    * @param worldIn     Tile world
    * @param pos         Tile position
    * @param inventory   Item handler
    */
   @SuppressWarnings("unused") // API
-  protected void dropInventoryItems(BlockState state, Level worldIn, BlockPos pos, IItemHandler inventory) {
+  public void dropInventoryItems(BlockState state, Level worldIn, BlockPos pos, ResourceHandler<ItemResource> inventory) {
     dropInventoryItems(worldIn, pos, inventory);
   }
 
@@ -99,17 +96,20 @@ public abstract class InventoryBlock extends Block implements EntityBlock {
    * @param pos        Position to drop
    * @param inventory  Inventory instance
    */
-  public static void dropInventoryItems(Level world, BlockPos pos, IItemHandler inventory) {
+  public static void dropInventoryItems(Level world, BlockPos pos, ResourceHandler<ItemResource> inventory) {
     double x = pos.getX();
     double y = pos.getY();
     double z = pos.getZ();
-    for(int i = 0; i < inventory.getSlots(); ++i) {
-      Containers.dropItemStack(world, x, y, z, inventory.getStackInSlot(i));
+    for(int i = 0; i < inventory.size(); ++i) {
+      ItemResource resource = inventory.getResource(i);
+      if (!resource.isEmpty()) {
+        Containers.dropItemStack(world, x, y, z, resource.toStack(inventory.getAmountAsInt(i)));
+      }
     }
   }
 
   @Override
-  public boolean triggerEvent(BlockState state, Level level, BlockPos pos, int id, int param) {
+  protected boolean triggerEvent(BlockState state, Level level, BlockPos pos, int id, int param) {
     super.triggerEvent(state, level, pos, id, param);
     BlockEntity be = level.getBlockEntity(pos);
     return be != null && be.triggerEvent(id, param);

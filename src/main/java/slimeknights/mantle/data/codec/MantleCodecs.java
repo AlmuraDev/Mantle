@@ -9,9 +9,9 @@ import net.minecraft.core.HolderSet;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.HolderSetCodec;
+import net.minecraft.core.registries.codec.HolderSetCodec;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.Item;
@@ -33,14 +33,14 @@ import java.util.function.Function;
 /** This class contains codecs for various vanilla things that we need to use in codecs. */
 public class MantleCodecs {
   /** Codec for a registry key */
-  public static final Codec<ResourceKey<? extends Registry<?>>> REGISTRY_KEY = ResourceLocation.CODEC.xmap(ResourceKey::createRegistryKey, ResourceKey::location);
+  public static final Codec<ResourceKey<? extends Registry<?>>> REGISTRY_KEY = Identifier.CODEC.xmap(ResourceKey::createRegistryKey, ResourceKey::identifier);
   /** Codec for a registry key */
   public static final MapCodec<ResourceKey<? extends Registry<?>>> REGISTRY_FIELD = REGISTRY_KEY.optionalFieldOf("registry", Registries.ITEM);
 
   /** Codec for a tag key from any registry */
   public static final MapCodec<TagKey<?>> TAG_KEY = RecordCodecBuilder.mapCodec(instance -> instance.group(
     REGISTRY_FIELD.forGetter(TagKey::registry),
-    ResourceLocation.CODEC.fieldOf("tag").forGetter(TagKey::location)
+    Identifier.CODEC.fieldOf("tag").forGetter(TagKey::location)
     ).apply(instance, (registry, location) -> TagKey.create(RegistryHelper.castKey(registry), location)));
   /** Codec for a block tag */
   public static final Codec<TagKey<Block>> BLOCK_TAG = TagKey.codec(Registries.BLOCK);
@@ -69,7 +69,7 @@ public class MantleCodecs {
   public static final Codec<ICondition.IContext> CONDITION_CONTEXT = ConditionalOps.retrieveContext().codec();
 
   /** Codec for the list of ingredients in a shapeless crafting recipe */
-  public static final Codec<List<Ingredient>> SHAPELESS_INGREDIENTS = Ingredient.CODEC_NONEMPTY.listOf(1, Short.MAX_VALUE).flatXmap(list -> {
+  public static final Codec<List<Ingredient>> SHAPELESS_INGREDIENTS = Ingredient.CODEC.listOf(1, Short.MAX_VALUE).flatXmap(list -> {
     int max = ShapedRecipePattern.getMaxHeight() * ShapedRecipePattern.getMaxWidth();
     if (list.size() > max) {
       return DataResult.error(() -> "Too many ingredients for shapeless recipe. The maximum is: " + max);
@@ -88,7 +88,7 @@ public class MantleCodecs {
 
   /** Codec for a registry that is not the default value. */
   public static <T> Codec<T> notValue(Registry<T> registry, T notValue) {
-    String errorMsg = registry.key().location() + " must not be " + registry.getKey(notValue);
+    String errorMsg = registry.key().identifier() + " must not be " + registry.getKey(notValue);
     return registry.byNameCodec().validate(value -> value == notValue ? DataResult.error(() -> errorMsg) : DataResult.success(value));
   }
 

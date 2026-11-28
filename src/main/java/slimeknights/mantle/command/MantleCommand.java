@@ -6,7 +6,9 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.world.level.GameRules;
+import net.minecraft.server.permissions.Permission;
+import net.minecraft.server.permissions.Permissions;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import slimeknights.mantle.command.argument.RegistryArgument;
@@ -24,13 +26,13 @@ import java.util.function.Consumer;
  */
 public class MantleCommand {
   /** Permission level that allows a user to build in spawn protected areas */
-  public static final int PERMISSION_EDIT_SPAWN = 1;
+  public static final Permission PERMISSION_EDIT_SPAWN = Permissions.COMMANDS_MODERATOR;
   /** Permission level that can run standard game commands, used by command blocks and functions */
-  public static final int PERMISSION_GAME_COMMANDS = 2;
+  public static final Permission PERMISSION_GAME_COMMANDS = Permissions.COMMANDS_GAMEMASTER;
   /** Standard permission level for server operators */
-  public static final int PERMISSION_PLAYER_COMMANDS = 3;
+  public static final Permission PERMISSION_PLAYER_COMMANDS = Permissions.COMMANDS_ADMIN;
   /** Permission level for the server owner, server console, or the player in single player */
-  public static final int PERMISSION_OWNER = 4;
+  public static final Permission PERMISSION_OWNER = Permissions.COMMANDS_OWNER;
 
   /** Registers all Mantle command related content */
   public static void init() {
@@ -40,7 +42,7 @@ public class MantleCommand {
     // register interesting sources
     SourcesCommand.register(Registries.LOOT_TABLE);
     SourcesCommand.register(Registries.elementsDirPath(Registries.RECIPE), (context, builder)
-      -> SharedSuggestionProvider.suggestResource(context.getSource().getRecipeNames(), builder));
+      -> SharedSuggestionProvider.suggestResource(context.getSource().getServer().getRecipeManager().getRecipes().stream().map(recipe -> recipe.id().identifier()), builder));
 
     // add command listener
     NeoForge.EVENT_BUS.addListener(MantleCommand::registerCommand);
@@ -69,7 +71,7 @@ public class MantleCommand {
     });
     register(builder, "dump_loot_modifiers", DumpLootModifiers::register);
     register(builder, "remove", b -> {
-      b = b.requires(sender -> sender.hasPermission(MantleCommand.PERMISSION_GAME_COMMANDS));
+      b = b.requires(sender -> sender.permissions().hasPermission(MantleCommand.PERMISSION_GAME_COMMANDS));
       register(b, "recipes", b2 -> RemoveRecipesCommand.register(b2, context));
       RemoveDataCommand.register(b);
     });
@@ -92,7 +94,7 @@ public class MantleCommand {
    * @param reducedDebugLevel  Level to use when reduced debug info is true
    * @return  True if the command can be run
    */
-  public static boolean requiresDebugInfoOrOp(CommandSourceStack source, int reducedDebugLevel) {
-    return !source.getLevel().getGameRules().getBoolean(GameRules.RULE_REDUCEDDEBUGINFO) || source.hasPermission(reducedDebugLevel);
+  public static boolean requiresDebugInfoOrOp(CommandSourceStack source, Permission reducedDebugLevel) {
+    return !source.getLevel().getGameRules().get(GameRules.REDUCED_DEBUG_INFO) || source.permissions().hasPermission(reducedDebugLevel);
   }
 }

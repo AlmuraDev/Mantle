@@ -1,10 +1,13 @@
 package slimeknights.mantle.datagen.tag;
 
 import net.minecraft.core.HolderLookup.Provider;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.data.PackOutput;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.material.Fluid;
 import net.minecraft.data.tags.FluidTagsProvider;
 import net.neoforged.neoforge.common.Tags;
-import net.neoforged.neoforge.common.data.ExistingFileHelper;
 import org.jetbrains.annotations.ApiStatus.Internal;
 import slimeknights.mantle.Mantle;
 import slimeknights.mantle.datagen.MantleTags;
@@ -21,8 +24,8 @@ import static slimeknights.mantle.datagen.MantleTags.Fluids.SOUP;
 @SuppressWarnings("unchecked")
 @Internal
 public class MantleFluidTagProvider extends FluidTagsProvider {
-  public MantleFluidTagProvider(PackOutput output, CompletableFuture<Provider> holders, ExistingFileHelper existingFileHelper) {
-    super(output, holders,  Mantle.modId, existingFileHelper);
+  public MantleFluidTagProvider(PackOutput output, CompletableFuture<Provider> holders) {
+    super(output, holders, Mantle.modId);
   }
 
   @Override
@@ -46,14 +49,19 @@ public class MantleFluidTagProvider extends FluidTagsProvider {
     return "Mantle Fluid Tag Provider";
   }
 
+  /** Creates a fluid resource key */
+  private static ResourceKey<Fluid> fluidKey(Identifier id) {
+    return ResourceKey.create(Registries.FLUID, id);
+  }
+
   /** Tags a fluid object in its common tag */
   private void addTags(FluidObject<?> fluid) {
-    tag(Objects.requireNonNull(fluid.getCommonTag())).addOptional(fluid.id());
+    tag(Objects.requireNonNull(fluid.getCommonTag())).addOptional(fluidKey(fluid.id()));
   }
 
   /** Tags a fluid object in its common tag */
   private void addTags(FlowingFluidObject<?> fluid) {
     tag(Objects.requireNonNull(fluid.getCommonTag())).addOptionalTag(fluid.getLocalTag());
-    tag(fluid.getLocalTag()).addOptional(fluid.id()).addOptional(fluid.id().withPrefix("flowing_"));
+    tag(fluid.getLocalTag()).addOptional(fluidKey(fluid.id())).addOptional(fluidKey(fluid.id().withPrefix("flowing_")));
   }
 }

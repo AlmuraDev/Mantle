@@ -4,13 +4,13 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
-import slimeknights.mantle.util.TranslationHelper;
+import net.minecraft.world.item.component.TooltipDisplay;
 
-import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * Item with automatic optional tooltip support.
- * @see TranslationHelper#addOptionalTooltip(ItemStack, List)
+ * @see OptionalTooltipItem#addOptionalTooltip(ItemStack, Consumer)
  * @see FixedTooltipItem
  * @see OptionalTooltipBlockItem
  * @deprecated use {@link slimeknights.mantle.registration.deferred.ItemDeferredRegister#registerOptionalTooltip(String, Properties)} or {@link OptionalTooltipItem}
@@ -22,8 +22,8 @@ public class TooltipItem extends Item {
   }
 
   @Override
-  public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flagIn) {
-    TranslationHelper.addOptionalTooltip(stack, tooltip);
-    super.appendHoverText(stack, context, tooltip, flagIn);
+  public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display, Consumer<Component> tooltip, TooltipFlag flagIn) {
+    OptionalTooltipItem.addOptionalTooltip(stack, tooltip);
+    super.appendHoverText(stack, context, display, tooltip, flagIn);
   }
 }

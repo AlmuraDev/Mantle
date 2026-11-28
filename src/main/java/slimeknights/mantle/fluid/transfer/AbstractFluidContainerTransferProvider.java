@@ -4,16 +4,18 @@ import com.google.gson.JsonObject;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.data.CachedOutput;
 import net.minecraft.data.PackOutput;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.level.ItemLike;
 import net.minecraft.world.level.material.Fluid;
 import net.neoforged.neoforge.common.conditions.ICondition;
+import net.neoforged.neoforge.fluids.crafting.FluidIngredient;
 import net.neoforged.neoforge.fluids.crafting.SizedFluidIngredient;
 import slimeknights.mantle.data.GenericRegistryDataProvider;
 import slimeknights.mantle.data.loadable.field.ContextKey;
 import slimeknights.mantle.recipe.helper.FluidOutput;
+import slimeknights.mantle.recipe.ingredient.IngredientHelper;
 import slimeknights.mantle.recipe.helper.ItemOutput;
 import slimeknights.mantle.registration.object.FluidObject;
 import slimeknights.mantle.util.JsonHelper;
@@ -26,7 +28,7 @@ import java.util.concurrent.CompletableFuture;
 /** Data gen for fluid transfer logic */
 @SuppressWarnings("unused")
 public abstract class AbstractFluidContainerTransferProvider extends GenericRegistryDataProvider {
-  private final Map<ResourceLocation,TransferJson> allTransfers = new HashMap<>();
+  private final Map<Identifier,TransferJson> allTransfers = new HashMap<>();
   private final String modId;
 
   public AbstractFluidContainerTransferProvider(PackOutput packOutput, String modId, CompletableFuture<HolderLookup.Provider> registries) {
@@ -38,7 +40,7 @@ public abstract class AbstractFluidContainerTransferProvider extends GenericRegi
   protected abstract void addTransfers(HolderLookup.Provider lookup);
 
   /** Adds a transfer to be saved */
-  protected void addTransfer(ResourceLocation id, IFluidContainerTransfer transfer, ICondition... conditions) {
+  protected void addTransfer(Identifier id, IFluidContainerTransfer transfer, ICondition... conditions) {
     TransferJson previous = allTransfers.putIfAbsent(id, new TransferJson(transfer, conditions));
     if (previous != null) {
       throw new IllegalArgumentException("Duplicate fluid container transfer " + id);
@@ -47,7 +49,7 @@ public abstract class AbstractFluidContainerTransferProvider extends GenericRegi
 
   /** Adds a transfer to be saved */
   protected void addTransfer(String name, IFluidContainerTransfer transfer, ICondition... conditions) {
-    addTransfer(ResourceLocation.fromNamespaceAndPath(modId, name), transfer, conditions);
+    addTransfer(Identifier.fromNamespaceAndPath(modId, name), transfer, conditions);
   }
 
   /** Adds generic fill and empty for a container */
@@ -63,12 +65,12 @@ public abstract class AbstractFluidContainerTransferProvider extends GenericRegi
 
   /** Adds generic fill and empty for a container */
   protected void addFillEmpty(String prefix, ItemLike item, ItemLike container, Fluid fluid, TagKey<Fluid> tag, int amount, boolean copyData, ICondition... conditions) {
-    addFillEmpty(prefix, item, container, FluidOutput.fromFluid(fluid, amount), SizedFluidIngredient.of(tag, amount), copyData, conditions);
+    addFillEmpty(prefix, item, container, FluidOutput.fromFluid(fluid, amount), new SizedFluidIngredient(FluidIngredient.of(IngredientHelper.fluidSet(tag)), amount), copyData, conditions);
   }
 
   /** Adds generic fill and empty for a container */
   protected void addFillEmpty(String prefix, ItemLike item, ItemLike container, TagKey<Fluid> tag, int amount, boolean copyData, ICondition... conditions) {
-    addFillEmpty(prefix, item, container, FluidOutput.fromTag(tag, amount), SizedFluidIngredient.of(tag, amount), copyData, conditions);
+    addFillEmpty(prefix, item, container, FluidOutput.fromTag(tag, amount), new SizedFluidIngredient(FluidIngredient.of(IngredientHelper.fluidSet(tag)), amount), copyData, conditions);
   }
 
   /** Adds generic fill and empty for a container */

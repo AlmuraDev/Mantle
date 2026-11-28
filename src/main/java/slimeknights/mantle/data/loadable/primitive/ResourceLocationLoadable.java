@@ -1,7 +1,7 @@
 package slimeknights.mantle.data.loadable.primitive;
 
 import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.ApiStatus.NonExtendable;
 import slimeknights.mantle.data.loadable.Loadables;
 import slimeknights.mantle.util.JsonHelper;
@@ -15,25 +15,25 @@ import slimeknights.mantle.util.typed.TypedMap;
 @SuppressWarnings("unused")  // API
 public interface ResourceLocationLoadable<T> extends StringLoadable<T> {
   /** Standard implementation of a resource location loadable for raw resource locations. */
-  StringLoadable<ResourceLocation> DEFAULT = new ResourceLocationLoadable<>() {
+  StringLoadable<Identifier> DEFAULT = new ResourceLocationLoadable<>() {
     @Override
-    public ResourceLocation fromKey(ResourceLocation name, String key, TypedMap context) {
+    public Identifier fromKey(Identifier name, String key, TypedMap context) {
       return name;
     }
 
     @Override
-    public ResourceLocation getKey(ResourceLocation object, TypedMap context) {
+    public Identifier getKey(Identifier object, TypedMap context) {
       return object;
     }
 
     @Override
-    public ResourceLocation decode(RegistryFriendlyByteBuf buffer, TypedMap context) {
-      return buffer.readResourceLocation();
+    public Identifier decode(RegistryFriendlyByteBuf buffer, TypedMap context) {
+      return buffer.readIdentifier();
     }
 
     @Override
-    public void encode(RegistryFriendlyByteBuf buffer, ResourceLocation value, TypedMap context) {
-      buffer.writeResourceLocation(value);
+    public void encode(RegistryFriendlyByteBuf buffer, Identifier value, TypedMap context) {
+      buffer.writeIdentifier(value);
     }
   };
 
@@ -45,11 +45,11 @@ public interface ResourceLocationLoadable<T> extends StringLoadable<T> {
    * @return  Converted value.'
    * @throws com.google.gson.JsonSyntaxException  If no value exists for that key
    */
-  T fromKey(ResourceLocation name, String key, TypedMap context);
+  T fromKey(Identifier name, String key, TypedMap context);
 
-  /** Same as {@link #fromKey(ResourceLocation, String, TypedMap)} but passes {@link TypedMap#EMPTY} for context. */
+  /** Same as {@link #fromKey(Identifier, String, TypedMap)} but passes {@link TypedMap#EMPTY} for context. */
   @NonExtendable
-  default T fromKey(ResourceLocation name, String key) {
+  default T fromKey(Identifier name, String key) {
     return fromKey(name, key, TypedMap.EMPTY);
   }
 
@@ -64,11 +64,11 @@ public interface ResourceLocationLoadable<T> extends StringLoadable<T> {
    * @return  String representation of the object.
    * @throws RuntimeException  if unable to serialize this to a string
    */
-  ResourceLocation getKey(T object, TypedMap context);
+  Identifier getKey(T object, TypedMap context);
 
   /** same as {@link #getKey(Object, TypedMap)} but passes {@link TypedMap#EMPTY} as context. */
   @NonExtendable
-  default ResourceLocation getKey(T object) {
+  default Identifier getKey(T object) {
     return getKey(object, TypedMap.EMPTY);
   }
 

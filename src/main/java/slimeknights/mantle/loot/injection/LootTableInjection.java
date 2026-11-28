@@ -4,7 +4,7 @@ import com.google.errorprone.annotations.CanIgnoreReturnValue;
 import com.google.errorprone.annotations.CheckReturnValue;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.ExtraCodecs;
 import net.minecraft.world.level.storage.loot.LootPool;
 import net.minecraft.world.level.storage.loot.LootTable;
@@ -20,9 +20,9 @@ import java.util.Map;
 /**
  * Record holding a list of entries to inject into the given loot table
  */
-public record LootTableInjection(ResourceLocation name, List<LootPoolInjection> pools) {
+public record LootTableInjection(Identifier name, List<LootPoolInjection> pools) {
   public static final Codec<LootTableInjection> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-    ResourceLocation.CODEC.fieldOf("name").forGetter(LootTableInjection::name),
+    Identifier.CODEC.fieldOf("name").forGetter(LootTableInjection::name),
     LootPoolInjection.CODEC.listOf(1, Integer.MAX_VALUE).fieldOf("pools").forGetter(LootTableInjection::pools)
   ).apply(instance, LootTableInjection::new));
 
@@ -73,7 +73,7 @@ public record LootTableInjection(ResourceLocation name, List<LootPoolInjection> 
 
     /** Builds the list of injections */
     @CheckReturnValue
-    public LootTableInjection build(ResourceLocation name) {
+    public LootTableInjection build(Identifier name) {
       return new LootTableInjection(name, pools.entrySet().stream().map(entry -> new LootPoolInjection(entry.getKey(), List.copyOf(entry.getValue()))).toList());
     }
   }

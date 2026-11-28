@@ -34,14 +34,14 @@ public class PacketHelper {
 
   /** Sends a packet to a player, handling the server player check */
   public static void sendToPlayersTrackingPosition(Level level, BlockPos pos, CustomPacketPayload payload, CustomPacketPayload... payloads) {
-    if (!level.isClientSide && level instanceof ServerLevel sLevel) {
+    if (!level.isClientSide() && level instanceof ServerLevel sLevel) {
       sendToPlayersTrackingPosition(sLevel, pos, payload, payloads);
     }
   }
 
   /** Sends a packet to a player, handling the server player check */
   public static void sendToPlayersTrackingPosition(ServerLevel level, BlockPos pos, CustomPacketPayload payload, CustomPacketPayload... payloads) {
-    PacketDistributor.sendToPlayersTrackingChunk(level, new ChunkPos(pos), payload, payloads);
+    PacketDistributor.sendToPlayersTrackingChunk(level, ChunkPos.containing(pos), payload, payloads);
   }
 
   /** Sends packets for a static registry, which is skipped on an integrated server */

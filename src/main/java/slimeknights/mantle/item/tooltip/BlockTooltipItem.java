@@ -5,10 +5,10 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.level.block.Block;
-import slimeknights.mantle.util.TranslationHelper;
 
-import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * TODO: remove in a later build after we no longer use this
@@ -20,8 +20,8 @@ public class BlockTooltipItem extends BlockItem {
   }
 
   @Override
-  public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
-    super.appendHoverText(stack, context, tooltip, flag);
-    TranslationHelper.addOptionalTooltip(stack, tooltip);
+  public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display, Consumer<Component> tooltip, TooltipFlag flag) {
+    super.appendHoverText(stack, context, display, tooltip, flag);
+    OptionalTooltipItem.addOptionalTooltip(stack, tooltip);
   }
 }

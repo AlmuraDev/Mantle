@@ -16,6 +16,7 @@ import net.neoforged.neoforge.common.Tags;
 import net.neoforged.neoforge.common.conditions.ICondition;
 import net.neoforged.neoforge.common.conditions.NotCondition;
 import net.neoforged.neoforge.fluids.FluidType;
+import net.neoforged.neoforge.fluids.crafting.FluidIngredient;
 import net.neoforged.neoforge.fluids.crafting.SizedFluidIngredient;
 import net.neoforged.neoforge.registries.holdersets.NotHolderSet;
 import org.jetbrains.annotations.ApiStatus.Internal;
@@ -26,6 +27,7 @@ import slimeknights.mantle.fluid.transfer.FillFluidContainerTransfer;
 import slimeknights.mantle.fluid.transfer.FillFluidCopyDataTransfer;
 import slimeknights.mantle.recipe.condition.TagFilledCondition;
 import slimeknights.mantle.recipe.helper.ItemOutput;
+import slimeknights.mantle.recipe.ingredient.IngredientHelper;
 import slimeknights.mantle.recipe.ingredient.fluid.PotionFluidIngredient;
 
 import javax.annotation.Nullable;
@@ -45,7 +47,7 @@ public class MantleFluidTransferProvider extends AbstractFluidContainerTransferP
 
   @Override
   protected void addTransfers(HolderLookup.Provider lookup) {
-    addTransfer("wet_sponge", new FillFluidContainerTransfer(Ingredient.of(Items.SPONGE), ItemOutput.fromItem(Items.WET_SPONGE), SizedFluidIngredient.of(Tags.Fluids.WATER, FluidType.BUCKET_VOLUME)));
+    addTransfer("wet_sponge", new FillFluidContainerTransfer(Ingredient.of(Items.SPONGE), ItemOutput.fromItem(Items.WET_SPONGE), new SizedFluidIngredient(FluidIngredient.of(IngredientHelper.fluidSet(Tags.Fluids.WATER)), FluidType.BUCKET_VOLUME)));
 
     // potions
     addPotion("potion/",           Items.POTION,  null);
@@ -73,7 +75,7 @@ public class MantleFluidTransferProvider extends AbstractFluidContainerTransferP
     ICondition[] potionConditions;
     ICondition[] waterConditions;
     if (bottleTag != null) {
-      container = Ingredient.of(bottleTag);
+      container = Ingredient.of(IngredientHelper.itemSet(bottleTag));
       ICondition containerCondition = new TagFilledCondition<>(bottleTag);
       waterConditions = new ICondition[]{containerCondition};
       potionConditions = new ICondition[]{potionCondition, containerCondition};
@@ -93,7 +95,7 @@ public class MantleFluidTransferProvider extends AbstractFluidContainerTransferP
       container,
       ItemOutput.fromItem(filled),
       new SizedFluidIngredient(
-        PotionFluidIngredient.of(new NotHolderSet<>(BuiltInRegistries.POTION.asLookup(), HolderSet.direct(Potions.WATER))),
+        PotionFluidIngredient.ofPotions(new NotHolderSet<>(BuiltInRegistries.POTION, HolderSet.direct(Potions.WATER))),
         MantleValues.BOTTLE)
     ), potionConditions);
     // water bottles are 1/3 of a bucket, to prevent water dupes we round up on fill and down on empty, hence fill being 500mb
@@ -101,7 +103,7 @@ public class MantleFluidTransferProvider extends AbstractFluidContainerTransferP
     addTransfer(prefix + "fill_water", new FillFluidContainerTransfer(
       container,
       ItemOutput.fromStack(PotionContents.createItemStack(filled.asItem(), Potions.WATER)),
-        SizedFluidIngredient.of(Tags.Fluids.WATER, MantleValues.BOTTLE * 2)),
+        new SizedFluidIngredient(FluidIngredient.of(IngredientHelper.fluidSet(Tags.Fluids.WATER)), MantleValues.BOTTLE * 2)),
       waterConditions);
   }
 }

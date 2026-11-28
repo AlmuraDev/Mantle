@@ -2,12 +2,12 @@ package slimeknights.mantle.loot.injection;
 
 import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.storage.loot.LootTable;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.LootTableLoadEvent;
-import net.neoforged.neoforge.registries.DataPackRegistryEvent;
+import net.neoforged.neoforge.registries.NewDatapackRegistryEvent;
 import net.neoforged.neoforge.registries.callback.BakeCallback;
 import slimeknights.mantle.Mantle;
 import slimeknights.mantle.loot.injection.LootTableInjection.LootPoolInjection;
@@ -29,27 +29,28 @@ public enum LootTableInjector implements BakeCallback<LootTableInjection> {
 
   /** Initializes the loot table injector */
   public static void init(IEventBus modBus) {
-    modBus.addListener(DataPackRegistryEvent.NewRegistry.class, INSTANCE::addRegistries);
+    modBus.addListener(NewDatapackRegistryEvent.class, INSTANCE::addRegistries);
     NeoForge.EVENT_BUS.addListener(LootTableLoadEvent.class, INSTANCE::lootTableLoad);
   }
 
   /** Map of injections to use on loot table load */
-  private Map<ResourceLocation,LootTableInjection> injections = Collections.emptyMap();
+  private Map<Identifier,LootTableInjection> injections = Collections.emptyMap();
 
   /**
    * Called to register the injector as a data registry
    * Needed to ensure it loads before loot tables which are a reloadable registry.
    */
-  private void addRegistries(DataPackRegistryEvent.NewRegistry event) {
-    event.dataPackRegistry(REGISTRY_KEY, LootTableInjection.CODEC, null, builder -> {
-      builder.onBake(this);
-    });
+  private void addRegistries(NewDatapackRegistryEvent event) {
+    event.<LootTableInjection>worldRegistry(builder -> builder
+      .key(REGISTRY_KEY)
+      .codec(LootTableInjection.CODEC)
+      .configurator(registry -> registry.onBake(this)));
   }
 
   @Override
   public void onBake(Registry<LootTableInjection> registry) {
     long time = System.nanoTime();
-    Map<ResourceLocation,LootTableInjection.Builder> builders = new HashMap<>();
+    Map<Identifier,LootTableInjection.Builder> builders = new HashMap<>();
     int loaded = 0;
     for (LootTableInjection injection : registry) {
       LootTableInjection.Builder builder = builders.computeIfAbsent(injection.name(), id -> new LootTableInjection.Builder());

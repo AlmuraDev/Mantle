@@ -7,7 +7,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.ByIdMap;
 import net.minecraft.util.ByIdMap.OutOfBoundsStrategy;
 import net.minecraft.util.Unit;
@@ -50,7 +50,7 @@ public class MantleStreamCodecs {
   public static final StreamCodec<RegistryFriendlyByteBuf, HolderSet<EntityType<?>>> ENTITY_SET = ByteBufCodecs.holderSet(Registries.ENTITY_TYPE);
 
   /** Streams a list of resource locations on the network. */
-  public static final StreamCodec<ByteBuf, List<ResourceLocation>> RESOURCE_LOCATION_LIST = ResourceLocation.STREAM_CODEC.apply(ByteBufCodecs.list());
+  public static final StreamCodec<ByteBuf, List<Identifier>> RESOURCE_LOCATION_LIST = Identifier.STREAM_CODEC.apply(ByteBufCodecs.list());
   /** Streams a list of resource locations on the network. */
   public static final StreamCodec<RegistryFriendlyByteBuf, List<Ingredient>> INGREDIENT_LIST = Ingredient.CONTENTS_STREAM_CODEC.apply(ByteBufCodecs.list());
 

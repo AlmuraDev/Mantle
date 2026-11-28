@@ -1,13 +1,8 @@
 package slimeknights.mantle.block;
 
-import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.RotatedPillarBlock;
-import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.neoforge.common.ItemAbilities;
-import net.neoforged.neoforge.common.ItemAbility;
 
-import javax.annotation.Nullable;
 import java.util.function.Supplier;
 
 /** Log block that can be stripped */
@@ -18,12 +13,11 @@ public class StrippableLogBlock extends RotatedPillarBlock {
     this.stripped = stripped;
   }
 
-  @Nullable
-  @Override
-  public BlockState getToolModifiedState(BlockState state, UseOnContext context, ItemAbility toolAction, boolean simulate) {
-    if (toolAction == ItemAbilities.AXE_STRIP) {
-      return stripped.get().defaultBlockState().setValue(AXIS, state.getValue(AXIS));
-    }
-    return null;
+  /** Gets the stripped form of this log */
+  public Block getStripped() {
+    return stripped.get();
   }
+
+  // TODO 26.3: axe stripping is now data driven through the neoforge:transformables data map, which no longer calls getToolModifiedState for axes.
+  // Logs using this block need a Transformable.stripping(log, stripped) data map entry, generated through a data map provider.
 }

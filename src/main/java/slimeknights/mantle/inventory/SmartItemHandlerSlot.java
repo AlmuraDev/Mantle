@@ -1,14 +1,22 @@
 package slimeknights.mantle.inventory;
 
 import net.minecraft.world.entity.player.Player;
-import net.neoforged.neoforge.items.IItemHandler;
-import net.neoforged.neoforge.items.SlotItemHandler;
+import net.neoforged.neoforge.transfer.IndexModifier;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.StacksResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.item.ResourceHandlerSlot;
 
-/** Fixes issues with the item handler slot in NeoForge */
-public class SmartItemHandlerSlot extends SlotItemHandler {
-	public SmartItemHandlerSlot(IItemHandler itemHandler, int index, int xPosition, int yPosition) {
-		super(itemHandler, index, xPosition, yPosition);
-	}
+/** Fixes issues with the resource handler slot in NeoForge */
+public class SmartItemHandlerSlot extends ResourceHandlerSlot {
+  public SmartItemHandlerSlot(ResourceHandler<ItemResource> itemHandler, IndexModifier<ItemResource> modifier, int index, int xPosition, int yPosition) {
+    super(itemHandler, modifier, index, xPosition, yPosition);
+  }
+
+  /** Creates a slot for a stack based handler, which can directly set its contents */
+  public <H extends StacksResourceHandler<?, ItemResource>> SmartItemHandlerSlot(H itemHandler, int index, int xPosition, int yPosition) {
+    this(itemHandler, itemHandler::set, index, xPosition, yPosition);
+  }
 
   /** Fixes calls to {@link #allowModification(Player)} failing when the slot is empty. Used by JEI to determine whether a slot is valid for recipe transfer. */
   @Override

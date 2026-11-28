@@ -1,19 +1,16 @@
 package slimeknights.mantle;
 
 import com.mojang.serialization.MapCodec;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.commands.synchronization.ArgumentTypeInfo;
 import net.minecraft.commands.synchronization.ArgumentTypeInfos;
-import net.minecraft.core.HolderLookup;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.data.DataGenerator;
-import net.minecraft.data.PackOutput;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.level.block.entity.BlockEntityTypes;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
@@ -21,7 +18,6 @@ import net.neoforged.fml.config.ModConfig.Type;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.conditions.ICondition;
-import net.neoforged.neoforge.common.data.ExistingFileHelper;
 import net.neoforged.neoforge.data.event.GatherDataEvent;
 import net.neoforged.neoforge.event.BlockEntityTypeAddBlocksEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
@@ -74,7 +70,6 @@ import slimeknights.mantle.registration.MantleData;
 import slimeknights.mantle.registration.RegistrationHelper;
 
 import java.util.Objects;
-import java.util.concurrent.CompletableFuture;
 
 /**
  * Mantle
@@ -96,14 +91,14 @@ public class Mantle {
   /* Proxies for sides, used for graphics processing */
   public Mantle(IEventBus modEventBus, ModContainer modContainer) {
     modContainer.registerConfig(Type.CLIENT, Config.CLIENT_SPEC);
-    modContainer.registerConfig(Type.COMMON, Config.COMMON_SPEC);
-    modContainer.registerConfig(Type.SERVER, Config.SERVER_SPEC);
+    modContainer.registerConfig(Type.LOCAL, Config.COMMON_SPEC);
+    modContainer.registerConfig(Type.SYNCED, Config.SERVER_SPEC);
 
     FluidContainerTransferManager.INSTANCE.init();
 
     instance = this;
     modEventBus.addListener(FMLCommonSetupEvent.class, this::commonSetup);
-    modEventBus.addListener(GatherDataEvent.class, this::gatherData);
+    modEventBus.addListener(GatherDataEvent.Server.class, this::gatherData);
     modEventBus.addListener(RegisterEvent.class, this::register);
     modEventBus.addListener(BlockEntityTypeAddBlocksEvent.class, this::registerBlockEntityBlocks);
     modEventBus.addListener(RegisterPayloadHandlersEvent.class, MantleNetwork::registerPackets);
@@ -203,24 +198,16 @@ public class Mantle {
   }
 
   private void registerBlockEntityBlocks(BlockEntityTypeAddBlocksEvent event) {
-    event.modify(BlockEntityType.SIGN, RegistrationHelper.buildSignBlocks());
-    event.modify(BlockEntityType.HANGING_SIGN, RegistrationHelper.buildHangingSignBlocks());
+    event.modify(BlockEntityTypes.SIGN, RegistrationHelper.buildSignBlocks());
+    event.modify(BlockEntityTypes.HANGING_SIGN, RegistrationHelper.buildHangingSignBlocks());
   }
 
   /** Registers all serverside side data providers */
-  private void gatherData(final GatherDataEvent event) {
-    DataGenerator generator = event.getGenerator();
-    PackOutput packOutput = generator.getPackOutput();
-    CompletableFuture<HolderLookup.Provider> lookupProvider = event.getLookupProvider();
-    ExistingFileHelper existingFileHelper = event.getExistingFileHelper();
-    // server
-    boolean server = event.includeServer();
-    MantleBlockTagProvider blockTags = new MantleBlockTagProvider(packOutput, lookupProvider, existingFileHelper);
-    generator.addProvider(server, blockTags);
-    generator.addProvider(server, new MantleItemTagProvider(packOutput, lookupProvider, blockTags.contentsGetter(), existingFileHelper));
-    generator.addProvider(server, new MantleFluidTagProvider(packOutput, lookupProvider, existingFileHelper));
-    generator.addProvider(server, new MantleMenuTagProvider(packOutput, lookupProvider, existingFileHelper));
-    generator.addProvider(server, new MantleFluidTransferProvider(packOutput, lookupProvider));
+  private void gatherData(final GatherDataEvent.Server event) {
+    event.createBlockAndItemTags(MantleBlockTagProvider::new, MantleItemTagProvider::new);
+    event.createProvider(MantleFluidTagProvider::new);
+    event.createProvider(MantleMenuTagProvider::new);
+    event.createProvider(MantleFluidTransferProvider::new);
   }
 
   /**
@@ -228,8 +215,8 @@ public class Mantle {
    * @param name  Name
    * @return  Resource location instance
    */
-  public static ResourceLocation getResource(String name) {
-    return ResourceLocation.fromNamespaceAndPath(modId, name);
+  public static Identifier getResource(String name) {
+    return Identifier.fromNamespaceAndPath(modId, name);
   }
 
   /**
@@ -237,8 +224,8 @@ public class Mantle {
    * @param name  Name
    * @return  Resource location instance
    */
-  public static ResourceLocation commonResource(String name) {
-    return ResourceLocation.fromNamespaceAndPath(COMMON, name);
+  public static Identifier commonResource(String name) {
+    return Identifier.fromNamespaceAndPath(COMMON, name);
   }
 
   /**

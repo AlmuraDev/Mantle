@@ -1,36 +1,51 @@
 package slimeknights.mantle.inventory;
 
-import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.items.IItemHandlerModifiable;
+import net.neoforged.neoforge.transfer.IndexModifier;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.item.ItemStackResourceHandler;
 import slimeknights.mantle.block.entity.MantleBlockEntity;
-
-import javax.annotation.Nonnull;
 
 /**
  * Item handler containing exactly one item.
+ * Transactions are handled by {@link ItemStackResourceHandler}, this just stores the stack and marks the parent changed.
  */
 @SuppressWarnings("unused")  // API
 @RequiredArgsConstructor
-public abstract class SingleItemHandler<T extends MantleBlockEntity> implements IItemHandlerModifiable {
+public abstract class SingleItemHandler<T extends MantleBlockEntity> extends ItemStackResourceHandler implements IndexModifier<ItemResource> {
   protected final T parent;
   private final int maxStackSize;
 
   /** Current item in this slot */
-  @Getter
   private ItemStack stack = ItemStack.EMPTY;
+
+  /** Gets the stack in this handler. Do not modify it, use {@link #setStack(ItemStack)}. */
+  @Override
+  public ItemStack getStack() {
+    return stack;
+  }
 
   /**
    * Sets the stack in this duct
    * @param newStack  New stack
    */
+  @Override
   public void setStack(ItemStack newStack) {
     this.stack = newStack;
     parent.setChangedFast();
+  }
+
+  /** Sets the contents of this handler, for use with {@link net.neoforged.neoforge.transfer.item.ResourceHandlerSlot} */
+  @Override
+  public void set(int index, ItemResource resource, int amount) {
+    if (index == 0) {
+      setStack(resource.toStack(amount));
+    }
   }
 
   /**
@@ -44,98 +59,27 @@ public abstract class SingleItemHandler<T extends MantleBlockEntity> implements 
   /* Properties */
 
   @Override
-  public boolean isItemValid(int slot, ItemStack stack) {
-    return slot == 0 && isItemValid(stack);
+  protected boolean isValid(ItemResource resource) {
+    return isItemValid(resource.toStack());
   }
 
   @Override
-  public int getSlots() {
-    return 1;
-  }
-
-  @Override
-  public int getSlotLimit(int slot) {
+  protected int getCapacity(ItemResource resource) {
     return maxStackSize;
   }
 
-  @Nonnull
   @Override
-  public ItemStack getStackInSlot(int slot) {
-    if (slot == 0) {
-      return stack;
-    }
-    return ItemStack.EMPTY;
+  public ItemResource getResource(int index) {
+    return ItemResource.of(stack);
+  }
+
+  @Override
+  public long getAmountAsLong(int index) {
+    return stack.getCount();
   }
 
 
-  /* Interaction */
-
-  @Override
-  public void setStackInSlot(int slot, ItemStack stack) {
-    if (slot == 0) {
-      setStack(stack);
-    }
-  }
-  
-  @Nonnull
-  @Override
-  public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
-    if (stack.isEmpty()) {
-      return ItemStack.EMPTY;
-    }
-    if (slot == 0) {
-      ItemStack current = getStack();
-      if (current.isEmpty()) {
-        if (this.isItemValid(slot, stack)) {
-          // insert up to the stack limit
-          int size = Math.min(stack.getCount(), getSlotLimit(0));
-          if (!simulate) {
-            this.setStack(stack.copyWithCount(size));
-          }
-          return stack.copyWithCount(stack.getCount() - size);
-        }
-      } else if (ItemStack.isSameItemSameComponents(current, stack)) {
-        // increase up to the stack limit
-        int added = Math.min(stack.getCount(), getSlotLimit(0) - current.getCount());
-        if (added > 0) {
-          if (!simulate) {
-            current.grow(added);
-            setStack(current);
-          }
-          return stack.copyWithCount(stack.getCount() - added);
-        }
-      }
-    }
-    return stack;
-  }
-
-  @Nonnull
-  @Override
-  public ItemStack extractItem(int slot, int amount, boolean simulate) {
-    if (amount == 0 || slot != 0) {
-      return ItemStack.EMPTY;
-    }
-    if (stack.isEmpty()) {
-      return ItemStack.EMPTY;
-    }
-
-    // if amount is less than our size, need to do some shrinking
-    if (amount < stack.getCount()) {
-      ItemStack result = stack.copyWithCount(amount);
-      if (!simulate) {
-        setStack(stack.copyWithCount(stack.getCount() - amount));
-      }
-      return result;
-    }
-    // equal to or bigger means we give them our stack directly
-    if (simulate) {
-      return stack.copy();
-    } else {
-      ItemStack ret = stack;
-      setStack(ItemStack.EMPTY);
-      return ret;
-    }
-  }
+  /* NBT */
 
   /**
    * Writes this module to NBT
@@ -143,7 +87,7 @@ public abstract class SingleItemHandler<T extends MantleBlockEntity> implements 
    */
   public Tag writeToNBT(HolderLookup.Provider provider) {
     if (!stack.isEmpty()) {
-      return stack.save(provider);
+      return ItemStack.CODEC.encodeStart(provider.createSerializationContext(NbtOps.INSTANCE), stack).getOrThrow();
     }
     return new CompoundTag();
   }
@@ -153,6 +97,10 @@ public abstract class SingleItemHandler<T extends MantleBlockEntity> implements 
    * @param nbt  NBT
    */
   public void readFromNBT(HolderLookup.Provider provider, CompoundTag nbt) {
-    stack = ItemStack.parseOptional(provider, nbt);
+    if (nbt.isEmpty()) {
+      stack = ItemStack.EMPTY;
+    } else {
+      stack = ItemStack.CODEC.parse(provider.createSerializationContext(NbtOps.INSTANCE), nbt).result().orElse(ItemStack.EMPTY);
+    }
   }
 }

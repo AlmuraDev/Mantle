@@ -3,7 +3,7 @@ package slimeknights.mantle.registration.deferred;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.neoforged.neoforge.registries.DeferredHolder;
@@ -13,7 +13,7 @@ import slimeknights.mantle.registration.holder.DeferredRecipeType;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
-/** {@link DeferredRegister} for {@link RecipeType}. Simplifies usage of {@link RecipeType#simple(ResourceLocation)}. */
+/** {@link DeferredRegister} for {@link RecipeType}. Simplifies usage of {@link RecipeType#simple(Identifier)}. */
 @SuppressWarnings("unused")
 public class RecipeTypeDeferredRegister extends DeferredRegister<RecipeType<?>> {
   public RecipeTypeDeferredRegister(String namespace) {
@@ -22,7 +22,7 @@ public class RecipeTypeDeferredRegister extends DeferredRegister<RecipeType<?>> 
 
   @SuppressWarnings("unchecked")
   @Override
-  protected <I extends RecipeType<?>> DeferredHolder<RecipeType<?>, I> createHolder(ResourceKey<? extends Registry<RecipeType<?>>> registryKey, ResourceLocation key) {
+  protected <I extends RecipeType<?>> DeferredHolder<RecipeType<?>, I> createHolder(ResourceKey<? extends Registry<RecipeType<?>>> registryKey, Identifier key) {
     // this should be fine as IngredientType is a record
     return (DeferredHolder<RecipeType<?>, I>) DeferredRecipeType.createType(ResourceKey.create(registryKey, key));
   }
@@ -30,7 +30,7 @@ public class RecipeTypeDeferredRegister extends DeferredRegister<RecipeType<?>> 
   /** @deprecated use {@link #registerType(String)} */
   @Deprecated
   @Override
-  public <I extends RecipeType<?>> DeferredHolder<RecipeType<?>, I> register(String name, Function<ResourceLocation, ? extends I> func) {
+  public <I extends RecipeType<?>> DeferredHolder<RecipeType<?>, I> register(String name, Function<Identifier, ? extends I> func) {
     return super.register(name, func);
   }
 

@@ -4,14 +4,13 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import net.minecraft.core.HolderLookup.Provider;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.item.crafting.CraftingBookCategory;
 import net.minecraft.world.item.crafting.CraftingInput;
-import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeSerializer;
@@ -22,8 +21,8 @@ import net.minecraft.world.level.block.Blocks;
 import slimeknights.mantle.recipe.MantleRecipes;
 import slimeknights.mantle.util.RetexturedHelper;
 
-import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.IntStream;
 
 /** Recipe which sets the texture for a {@link slimeknights.mantle.block.RetexturedBlock} based on an ingredient input. */
@@ -31,41 +30,44 @@ import java.util.stream.IntStream;
 public class ShapedRetexturedRecipe extends ShapedRecipe {
   /** Codec for JSON */
   public static final MapCodec<ShapedRetexturedRecipe> CODEC = RecordCodecBuilder.mapCodec(builder -> builder.group(
-    Codec.STRING.optionalFieldOf("group", "").forGetter(Recipe::getGroup),
-    CraftingBookCategory.CODEC.fieldOf("category").orElse(CraftingBookCategory.MISC).forGetter(CraftingRecipe::category),
-    Pattern.MAP_CODEC.forGetter(r -> r.pattern),
-    ItemStack.STRICT_CODEC.fieldOf("result").forGetter(r -> r.result),
-    Codec.BOOL.optionalFieldOf("show_notification", true).forGetter(Recipe::showNotification),
+    Recipe.CommonInfo.MAP_CODEC.forGetter(r -> r.commonInfo),
+    CraftingBookInfo.MAP_CODEC.forGetter(r -> r.bookInfo),
+    Pattern.MAP_CODEC.forGetter(r -> r.texturePattern),
+    ItemStackTemplate.CODEC.fieldOf("result").forGetter(r -> r.result),
     Codec.BOOL.optionalFieldOf("match_all", false).forGetter(r -> r.matchAll)
   ).apply(builder, ShapedRetexturedRecipe::new));
   /** Codec for network */
   public static final StreamCodec<RegistryFriendlyByteBuf,ShapedRetexturedRecipe> STREAM_CODEC = StreamCodec.composite(
-    ByteBufCodecs.STRING_UTF8, Recipe::getGroup,
-    CraftingBookCategory.STREAM_CODEC, CraftingRecipe::category,
-    Pattern.STREAM_CODEC, r -> r.pattern,
-    ItemStack.STREAM_CODEC, r -> r.result,
-    ByteBufCodecs.BOOL, Recipe::showNotification,
+    Recipe.CommonInfo.STREAM_CODEC, r -> r.commonInfo,
+    CraftingBookInfo.STREAM_CODEC, r -> r.bookInfo,
+    Pattern.STREAM_CODEC, r -> r.texturePattern,
+    ItemStackTemplate.STREAM_CODEC, r -> r.result,
     ByteBufCodecs.BOOL, r -> r.matchAll,
     ShapedRetexturedRecipe::new);
 
-  private final Pattern pattern;
+  private final Pattern texturePattern;
   private final boolean matchAll;
 
   /** Creates a new recipe using the passed parameters */
-  protected ShapedRetexturedRecipe(String group, CraftingBookCategory category, Pattern pattern, ItemStack result, boolean showNotification, boolean matchAll) {
-    super(group, category, pattern.pattern, result, showNotification);
-    this.pattern = pattern;
+  protected ShapedRetexturedRecipe(Recipe.CommonInfo commonInfo, CraftingBookInfo bookInfo, Pattern pattern, ItemStackTemplate result, boolean matchAll) {
+    super(commonInfo, bookInfo, pattern.pattern, result);
+    this.texturePattern = pattern;
     this.matchAll = matchAll;
+  }
+
+  /** Creates a new recipe using the passed parameters */
+  protected ShapedRetexturedRecipe(String group, CraftingBookCategory category, Pattern pattern, ItemStack result, boolean showNotification, boolean matchAll) {
+    this(new Recipe.CommonInfo(showNotification), new CraftingBookInfo(category, group), pattern, ItemStackTemplate.fromNonEmptyStack(result), matchAll);
   }
 
   /** Gets the texture ingredient for the recipe */
   public Ingredient getTexture() {
-    return pattern.texture;
+    return texturePattern.texture;
   }
 
   @Override
-  public ItemStack assemble(CraftingInput input, Provider registries) {
-    ItemStack result = super.assemble(input, registries);
+  public ItemStack assemble(CraftingInput input) {
+    ItemStack result = super.assemble(input);
     Block currentTexture = null;
     Ingredient texture = getTexture();
     for (int i = 0; i < input.size(); i++) {
@@ -105,9 +107,10 @@ public class ShapedRetexturedRecipe extends ShapedRecipe {
     return result;
   }
 
+  @SuppressWarnings({"unchecked", "rawtypes"})  // serializer is a record so we cannot make it covariant, but the codec handles our subclass
   @Override
-  public RecipeSerializer<?> getSerializer() {
-    return MantleRecipes.CRAFTING_SHAPED_RETEXTURED.get();
+  public RecipeSerializer<ShapedRecipe> getSerializer() {
+    return (RecipeSerializer) MantleRecipes.CRAFTING_SHAPED_RETEXTURED.get();
   }
 
 
@@ -118,17 +121,17 @@ public class ShapedRetexturedRecipe extends ShapedRecipe {
 
   /** Gets the result item without any texture. */
   public ItemStack getPlainOutput() {
-    return result;
+    return result.create();
   }
 
   /** Gets all variants of the output stack to display in JEI */
   public List<ItemStack> getDisplayOutputs() {
     if (displayOutputs == null) {
-      displayOutputs = Arrays.stream(getTexture().getItems())
-        .map(stack -> RetexturedHelper.setTexture(result.copy(), Block.byItem(stack.getItem())))
+      displayOutputs = getTexture().items()
+        .map(item -> RetexturedHelper.setTexture(result.create(), Block.byItem(item.value())))
         .toList();
       if (displayOutputs.isEmpty()) {
-        displayOutputs = List.of(result);
+        displayOutputs = List.of(result.create());
       }
     }
 
@@ -138,9 +141,9 @@ public class ShapedRetexturedRecipe extends ShapedRecipe {
   /** Gets a list of indices that contain the texture ingredient */
   public int[] getTextureSlots() {
     if (textureSlots == null) {
-      List<Ingredient> inputs = getIngredients();
+      List<Optional<Ingredient>> inputs = getIngredients();
       Ingredient texture = getTexture();
-      textureSlots = IntStream.range(0, inputs.size()).filter(i -> inputs.get(i) == texture).toArray();
+      textureSlots = IntStream.range(0, inputs.size()).filter(i -> inputs.get(i).orElse(null) == texture).toArray();
     }
     return textureSlots;
   }
@@ -164,22 +167,27 @@ public class ShapedRetexturedRecipe extends ShapedRecipe {
       ByteBufCodecs.VAR_INT, Pattern::textureIndex,
       (pattern, texture) -> {
         // select the ingredient from the list by index, using modulo if invalid
-        List<Ingredient> ingredients = pattern.ingredients();
-        return new Pattern(pattern, ingredients.isEmpty() ? Ingredient.EMPTY : ingredients.get(texture % ingredients.size()), '\0');
+        List<Optional<Ingredient>> ingredients = pattern.ingredients();
+        Optional<Ingredient> ingredient = ingredients.isEmpty() ? Optional.empty() : ingredients.get(texture % ingredients.size());
+        // if the index is invalid, fallback to the first non-empty ingredient. Patterns always have at least one ingredient.
+        if (ingredient.isEmpty()) {
+          ingredient = ingredients.stream().flatMap(Optional::stream).findFirst();
+        }
+        return new Pattern(pattern, ingredient.orElseThrow(() -> new IllegalStateException("Shaped pattern has no ingredients")), '\0');
       }
     );
 
     /** Gets the index of the pattern ingredient */
     private int textureIndex() {
-      List<Ingredient> ingredients = pattern.ingredients();
+      List<Optional<Ingredient>> ingredients = pattern.ingredients();
       // find the pattern in the ingredients list
-      int index = ingredients.indexOf(texture);
+      int index = ingredients.indexOf(Optional.of(texture));
       if (index != -1) {
         return index;
       }
       // if that fails, use the first non-empty ingredient
       for (int i = 0; i < ingredients.size(); i++) {
-        if (ingredients.get(i) != Ingredient.EMPTY) {
+        if (ingredients.get(i).isPresent()) {
           return i;
         }
       }

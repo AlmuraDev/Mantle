@@ -13,27 +13,28 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.ResourceArgument;
-import net.minecraft.commands.arguments.ResourceLocationArgument;
+import net.minecraft.commands.arguments.IdentifierArgument;
 import net.minecraft.commands.arguments.ResourceOrTagKeyArgument;
 import net.minecraft.core.Holder;
-import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.FileToIdConverter;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeInput;
+import net.minecraft.world.item.crafting.RecipeMap;
 import net.minecraft.world.item.crafting.RecipeType;
-import net.neoforged.neoforge.common.conditions.FalseCondition;
+import net.minecraft.world.item.crafting.display.SlotDisplayContext;
+import net.minecraft.util.context.ContextMap;
+import net.neoforged.neoforge.common.conditions.NeverCondition;
 import slimeknights.mantle.Mantle;
 import slimeknights.mantle.data.loadable.Loadable;
 import slimeknights.mantle.data.loadable.Loadables;
@@ -79,7 +80,7 @@ public class RemoveRecipesCommand {
 
   /** Suggestion builder for recipe IDs */
   private static final SuggestionProvider<CommandSourceStack> SUGGESTS_RECIPES = (context, builder)
-    -> SharedSuggestionProvider.suggestResource(context.getSource().getRecipeManager().getRecipeIds(), builder);
+    -> SharedSuggestionProvider.suggestResource(context.getSource().getServer().getRecipeManager().getRecipes().stream().map(recipe -> recipe.id().identifier()), builder);
   /** Suggests presets for the command */
   private static final SuggestionProvider<CommandSourceStack> SUGGEST_PRESETS = SourcesCommand.suggestFolder(PRESETS);
 
@@ -92,7 +93,7 @@ public class RemoveRecipesCommand {
   public static void register(LiteralArgumentBuilder<CommandSourceStack> subCommand, CommandBuildContext context) {
     subCommand
       .then(Commands.literal("preset")
-        .then(Commands.argument("preset", ResourceLocationArgument.id()).suggests(SUGGEST_PRESETS)
+        .then(Commands.argument("preset", IdentifierArgument.id()).suggests(SUGGEST_PRESETS)
           .executes(RemoveRecipesCommand::runPreset)))
       .then(Commands.literal("result")
         .then(Commands.argument("recipe_type", ResourceArgument.resource(context, Registries.RECIPE_TYPE))
@@ -105,7 +106,7 @@ public class RemoveRecipesCommand {
           .then(Commands.argument("input", ResourceOrTagKeyArgument.resourceOrTagKey(Registries.ITEM))
             .executes(RemoveRecipesCommand::runByInput))))
       .then(Commands.literal("id")
-        .then(Commands.argument("recipe", ResourceLocationArgument.id()).suggests(SUGGESTS_RECIPES)
+        .then(Commands.argument("recipe", IdentifierArgument.id()).suggests(SUGGESTS_RECIPES)
           .executes(RemoveRecipesCommand::byId)));
   }
 
@@ -142,10 +143,10 @@ public class RemoveRecipesCommand {
   /** Runs the command using a JSON preset */
   private static int runPreset(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
     long startTime = System.nanoTime();
-    ResourceLocation preset = ResourceLocationArgument.getId(context, "preset");
+    Identifier preset = IdentifierArgument.getId(context, "preset");
 
     // load in the preset JSON
-    ResourceLocation presetLocation = PRESETS.idToFile(preset);
+    Identifier presetLocation = PRESETS.idToFile(preset);
     ServerLevel level = context.getSource().getLevel();
     Optional<Resource> resource = level.getServer().getResourceManager().getResource(presetLocation);
     if (resource.isPresent()) {
@@ -174,11 +175,11 @@ public class RemoveRecipesCommand {
   }
 
   /** Finds all advancements relevant to the given list of recipes and places their IDs in {@code advancements}. */
-  private static void findAdvancements(ServerLevel level, List<ResourceLocation> recipes, List<ResourceLocation> advancements) {
-    Set<ResourceLocation> isRelevant = new HashSet<>(recipes);
+  private static void findAdvancements(ServerLevel level, List<Identifier> recipes, List<Identifier> advancements) {
+    Set<Identifier> isRelevant = new HashSet<>(recipes);
     for (AdvancementHolder advancement : level.getServer().getAdvancements().getAllAdvancements()) {
-      for (ResourceLocation reward : advancement.value().rewards().recipes()) {
-        if (isRelevant.contains(reward)) {
+      for (ResourceKey<Recipe<?>> reward : advancement.value().rewards().recipes()) {
+        if (isRelevant.contains(reward.identifier())) {
           advancements.add(advancement.id());
         }
       }
@@ -187,11 +188,11 @@ public class RemoveRecipesCommand {
 
   /** Gets the JSON to remove a recipe */
   private static String getRemoveJson() {
-    return DEFAULT_GSON.toJson(JsonHelper.serializeConditions(new JsonObject(), FalseCondition.INSTANCE));
+    return DEFAULT_GSON.toJson(JsonHelper.serializeConditions(new JsonObject(), NeverCondition.INSTANCE));
   }
 
   /** Saves the JSON string at the given ID */
-  private static boolean saveJson(Path data, String folder, ResourceLocation id, String json) {
+  private static boolean saveJson(Path data, String folder, Identifier id, String json) {
     Path path = data.resolve(id.getNamespace() + '/' + folder + '/' + id.getPath() + ".json");
     try {
       Files.createDirectories(path.getParent());
@@ -206,9 +207,9 @@ public class RemoveRecipesCommand {
   }
 
   /** Saves the JSON string at the given ID */
-  private static int saveJsons(Path data, String folder, List<ResourceLocation> ids, String json) {
+  private static int saveJsons(Path data, String folder, List<Identifier> ids, String json) {
     int successes = 0;
-    for (ResourceLocation id : ids) {
+    for (Identifier id : ids) {
       if (saveJson(data, folder, id, json)) {
         successes += 1;
       }
@@ -221,25 +222,24 @@ public class RemoveRecipesCommand {
   private static <C extends RecipeInput, T extends Recipe<C>> int run(CommandContext<CommandSourceStack> context, List<RecipeType<?>> recipeTypes, @Nullable Predicate<Item> removeResult, @Nullable Predicate<Item> removeInput, long startTime) {
     // iterate all recipes for the type storing recipes that craft the tag
     ServerLevel level = context.getSource().getLevel();
-    RegistryAccess access = level.registryAccess();
-    List<ResourceLocation> recipes = new ArrayList<>();
+    ContextMap displayContext = SlotDisplayContext.fromLevel(level);
+    RecipeMap recipeMap = level.recipeAccess().recipeMap();
+    List<Identifier> recipes = new ArrayList<>();
     for (RecipeType<?> recipeType : recipeTypes) {
-      for (RecipeHolder<T> holder : context.getSource().getLevel().getRecipeManager().getAllRecipesFor((RecipeType<T>) recipeType)) {
+      for (RecipeHolder<T> holder : recipeMap.byType((RecipeType<T>) recipeType)) {
         Recipe<?> recipe = holder.value();
         // result must match or not be requested
-        if (removeResult == null || removeResult.test(recipe.getResultItem(access).getItem())) {
+        // recipes no longer expose a result directly, so check the result of each display
+        if (removeResult == null || recipe.display().stream().anyMatch(display -> display.result().resolveForStacks(displayContext).stream().anyMatch(stack -> removeResult.test(stack.getItem())))) {
           // no input predicate? we are done
           if (removeInput == null) {
-            recipes.add(holder.id());
+            recipes.add(holder.id().identifier());
           } else {
             // at least one ingredient must match the ingredient predicate
-            ingredientLoop:
-            for (Ingredient ingredient : recipe.getIngredients()) {
-              for (ItemStack stack : ingredient.getItems()) {
-                if (removeInput.test(stack.getItem())) {
-                  recipes.add(holder.id());
-                  break ingredientLoop;
-                }
+            for (Ingredient ingredient : recipe.placementInfo().ingredients()) {
+              if (ingredient.items().anyMatch(item -> removeInput.test(item.value()))) {
+                recipes.add(holder.id().identifier());
+                break;
               }
             }
           }
@@ -248,7 +248,7 @@ public class RemoveRecipesCommand {
     }
 
     // find advancements that grant those recipes
-    List<ResourceLocation> advancements = new ArrayList<>();
+    List<Identifier> advancements = new ArrayList<>();
     findAdvancements(level, recipes, advancements);
 
     // determine the path for the resulting datapack
@@ -272,14 +272,14 @@ public class RemoveRecipesCommand {
   /** Removes a recipe by ID */
   private static int byId(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
     long startTime = System.nanoTime();
-    ResourceLocation id = ResourceLocationArgument.getId(context, "recipe");
+    Identifier id = IdentifierArgument.getId(context, "recipe");
 
     // determine the path for the resulting datapack
     Path pack = GeneratePackHelper.getDatapackPath(context.getSource().getServer());
     GeneratePackHelper.saveMcmeta(pack);
 
     // find advancements that grant those recipes
-    List<ResourceLocation> advancements = new ArrayList<>();
+    List<Identifier> advancements = new ArrayList<>();
     findAdvancements(context.getSource().getLevel(), List.of(id), advancements);
 
     // create the object for removing recipes

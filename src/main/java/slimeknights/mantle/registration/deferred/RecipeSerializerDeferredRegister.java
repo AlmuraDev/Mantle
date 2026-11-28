@@ -6,7 +6,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.item.crafting.RecipeType;
@@ -28,7 +28,7 @@ public class RecipeSerializerDeferredRegister extends DeferredRegister<RecipeSer
 
   @SuppressWarnings("unchecked")
   @Override
-  protected <I extends RecipeSerializer<?>> DeferredHolder<RecipeSerializer<?>, I> createHolder(ResourceKey<? extends Registry<RecipeSerializer<?>>> registryKey, ResourceLocation key) {
+  protected <I extends RecipeSerializer<?>> DeferredHolder<RecipeSerializer<?>, I> createHolder(ResourceKey<? extends Registry<RecipeSerializer<?>>> registryKey, Identifier key) {
     // safe as long as no one uses the direct registration methods
     return (DeferredHolder<RecipeSerializer<?>, I>) DeferredRecipeSerializer.createSerializer(ResourceKey.create(registryKey, key));
   }
@@ -36,7 +36,7 @@ public class RecipeSerializerDeferredRegister extends DeferredRegister<RecipeSer
   /** @deprecated use {@link #registerSerializer(String, Function)} */
   @Deprecated
   @Override
-  public <I extends RecipeSerializer<?>> DeferredHolder<RecipeSerializer<?>, I> register(String name, Function<ResourceLocation, ? extends I> func) {
+  public <I extends RecipeSerializer<?>> DeferredHolder<RecipeSerializer<?>, I> register(String name, Function<Identifier, ? extends I> func) {
     return super.register(name, func);
   }
 
@@ -48,7 +48,7 @@ public class RecipeSerializerDeferredRegister extends DeferredRegister<RecipeSer
   }
 
   /** Registers a recipe serializer sensitive to the ID. */
-  public <T extends Recipe<?>> DeferredRecipeSerializer<T> registerSerializer(String name, Function<ResourceLocation,RecipeSerializer<T>> constructor) {
+  public <T extends Recipe<?>> DeferredRecipeSerializer<T> registerSerializer(String name, Function<Identifier,RecipeSerializer<T>> constructor) {
     return (DeferredRecipeSerializer<T>) register(name, constructor);
   }
 
@@ -57,9 +57,9 @@ public class RecipeSerializerDeferredRegister extends DeferredRegister<RecipeSer
     return (DeferredRecipeSerializer<T>) register(name, constructor);
   }
 
-  /** Registers a {@link SimpleRecipeSerializer} from the given codecs. */
+  /** Registers a recipe serializer from the given codecs. */
   public <T extends Recipe<?>> DeferredRecipeSerializer<T> registerSimple(String name, MapCodec<T> codec, StreamCodec<RegistryFriendlyByteBuf,T> streamCodec) {
-    return registerSerializer(name, id -> new SimpleRecipeSerializer<>(codec, streamCodec));
+    return registerSerializer(name, id -> SimpleRecipeSerializer.of(codec, streamCodec));
   }
 
   /** Registers a {@link SimpleRecipeSerializer} from the given singleton instance. */

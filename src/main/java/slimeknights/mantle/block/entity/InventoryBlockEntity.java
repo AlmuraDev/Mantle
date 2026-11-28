@@ -2,20 +2,23 @@ package slimeknights.mantle.block.entity;
 
 import lombok.Getter;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.HolderLookup.Provider;
 import net.minecraft.core.NonNullList;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.Container;
+import net.minecraft.world.Containers;
+import net.minecraft.world.ItemStackWithSlot;
+import net.minecraft.world.entity.ContainerUser;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.neoforge.items.IItemHandlerModifiable;
-import net.neoforged.neoforge.items.wrapper.InvWrapper;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.item.VanillaContainerWrapper;
+import slimeknights.mantle.block.InventoryBlock;
 import slimeknights.mantle.util.ItemStackList;
 
 /**
@@ -27,14 +30,13 @@ import slimeknights.mantle.util.ItemStackList;
 public abstract class InventoryBlockEntity extends NameableBlockEntity implements Container {
   private static final String TAG_INVENTORY_SIZE = "InventorySize";
   private static final String TAG_ITEMS = "Items";
-  private static final String TAG_SLOT = "Slot";
 
   private NonNullList<ItemStack> inventory;
   /** If true, the inventory size is saved to NBT, false means you are responsible for serializing it if it changes */
   private final boolean saveSizeToNBT;
   protected int stackSizeLimit;
   @Getter
-  protected IItemHandlerModifiable itemHandler;
+  protected ResourceHandler<ItemResource> itemHandler;
 
   /**
    * @param name Localization String for the inventory title. Can be overridden through setCustomName
@@ -51,7 +53,7 @@ public abstract class InventoryBlockEntity extends NameableBlockEntity implement
     this.saveSizeToNBT = saveSizeToNBT;
     this.inventory = NonNullList.withSize(inventorySize, ItemStack.EMPTY);
     this.stackSizeLimit = maxStackSize;
-    this.itemHandler = new InvWrapper(this);
+    this.itemHandler = VanillaContainerWrapper.of(this);
   }
 
 
@@ -192,68 +194,71 @@ public abstract class InventoryBlockEntity extends NameableBlockEntity implement
   }
 
   @Override
-  public void startOpen(Player player) {}
+  public void preRemoveSideEffects(BlockPos pos, BlockState state) {
+    if (this.level != null) {
+      if (state.getBlock() instanceof InventoryBlock block) {
+        block.dropInventoryItems(state, this.level, pos, this.itemHandler);
+      } else {
+        Containers.dropContents(this.level, pos, this);
+      }
+    }
+  }
 
   @Override
-  public void stopOpen(Player player) {}
+  public void startOpen(ContainerUser user) {}
+
+  @Override
+  public void stopOpen(ContainerUser user) {}
 
   /* NBT */
 
   @Override
-  public void loadAdditional(CompoundTag tags, Provider registries) {
-    super.loadAdditional(tags, registries);
+  protected void loadAdditional(ValueInput input) {
+    super.loadAdditional(input);
     if (saveSizeToNBT) {
-      this.resizeInternal(tags.getInt(TAG_INVENTORY_SIZE));
+      this.resizeInternal(input.getIntOr(TAG_INVENTORY_SIZE, 0));
     }
-    this.readInventoryFromNBT(tags, registries);
+    this.readInventoryFromNBT(input);
   }
 
   @Override
-  public void saveSynced(CompoundTag tags, Provider registries) {
-    super.saveSynced(tags, registries);
+  public void saveSynced(ValueOutput output) {
+    super.saveSynced(output);
     // only sync the size to the client by default
     if (saveSizeToNBT) {
-      tags.putInt(TAG_INVENTORY_SIZE, this.inventory.size());
+      output.putInt(TAG_INVENTORY_SIZE, this.inventory.size());
     }
   }
-  
+
   @Override
-  public void saveAdditional(CompoundTag tags, Provider provider) {
-    super.saveAdditional(tags, provider);
-    this.writeInventoryToNBT(tags, provider);
+  protected void saveAdditional(ValueOutput output) {
+    super.saveAdditional(output);
+    this.writeInventoryToNBT(output);
   }
 
   /**
-   * Writes the contents of the inventory to the tag
+   * Writes the contents of the inventory to the output. Each stack is saved with its slot index in the "Items" list.
    */
-  public void writeInventoryToNBT(CompoundTag tag, Provider registries) {
+  public void writeInventoryToNBT(ValueOutput output) {
     Container inventory = this;
-    ListTag itemList = new ListTag();
-
+    ValueOutput.TypedOutputList<ItemStackWithSlot> itemList = output.list(TAG_ITEMS, ItemStackWithSlot.CODEC);
     for (int i = 0; i < inventory.getContainerSize(); i++) {
-      if (!inventory.getItem(i).isEmpty()) {
-        CompoundTag itemTag = new CompoundTag();
-        itemTag.putByte(TAG_SLOT, (byte) i);
-        itemList.add(inventory.getItem(i).save(registries, itemTag));
+      ItemStack stack = inventory.getItem(i);
+      if (!stack.isEmpty()) {
+        itemList.add(new ItemStackWithSlot(i, stack));
       }
     }
-
-    tag.put(TAG_ITEMS, itemList);
   }
 
   /**
-   * Reads an inventory from the tag. Overwrites current content
+   * Reads an inventory from the input. Overwrites current content
    */
-  public void readInventoryFromNBT(CompoundTag tag, Provider provider) {
-    ListTag list = tag.getList(TAG_ITEMS, Tag.TAG_COMPOUND);
-
+  public void readInventoryFromNBT(ValueInput input) {
     int limit = this.getMaxStackSize();
-    ItemStack stack;
-    for (int i = 0; i < list.size(); ++i) {
-      CompoundTag itemTag = list.getCompound(i);
-      int slot = itemTag.getByte(TAG_SLOT) & 255;
-      if (slot < this.inventory.size()) {
-        stack = ItemStack.parse(provider, itemTag).orElse(ItemStack.EMPTY);
+    for (ItemStackWithSlot item : input.listOrEmpty(TAG_ITEMS, ItemStackWithSlot.CODEC)) {
+      int slot = item.slot();
+      if (slot >= 0 && slot < this.inventory.size()) {
+        ItemStack stack = item.stack();
         if (!stack.isEmpty() && stack.getCount() > limit) {
           stack.setCount(limit);
         }

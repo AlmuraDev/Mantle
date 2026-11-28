@@ -6,10 +6,10 @@ import lombok.Getter;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Direction.Axis;
 import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.GsonHelper;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
+import net.neoforged.neoforge.client.event.AddClientReloadListenersEvent;
 import org.joml.Vector3f;
 import slimeknights.mantle.Mantle;
 import slimeknights.mantle.data.datamap.BlockStateDataMapLoader;
@@ -47,12 +47,12 @@ public record FaucetFluid(List<FluidCuboid> side, List<FluidCuboid> center, bool
    * Call during the event to register the reload listener
    */
   @SuppressWarnings("unused")  // API
-  public static void initialize(RegisterClientReloadListenersEvent event) {
+  public static void initialize(AddClientReloadListenersEvent event) {
     if (initialized) {
       return;
     }
     initialized = true;
-    event.registerReloadListener(REGISTRY);
+    event.addListener(Mantle.getResource("faucet_fluids"), REGISTRY);
   }
 
   /**
@@ -117,13 +117,13 @@ public record FaucetFluid(List<FluidCuboid> side, List<FluidCuboid> center, bool
   /** Loader implementation */
   public static class Loader extends BlockStateDataMapLoader<FaucetFluid> {
     /** Name of the default fluid model, shared between Ceramics and Tinkers Construct */
-    private final ResourceLocation defaultName;
+    private final Identifier defaultName;
     @Getter
     private FaucetFluid defaultInstance = FaucetFluid.EMPTY;
     private final DefaultingFaucetFluidLoader dataLoader = new DefaultingFaucetFluidLoader();
 
     /** Constructor to extend to override fields */
-    protected Loader(String name, String folder, ResourceLocation defaultName) {
+    protected Loader(String name, String folder, Identifier defaultName) {
       super(name, folder, LOADABLE);
       this.defaultName = defaultName;
     }
@@ -134,7 +134,7 @@ public record FaucetFluid(List<FluidCuboid> side, List<FluidCuboid> center, bool
     }
 
     @Override
-    protected RecordLoadable<FaucetFluid> prepareLoader(Map<ResourceLocation,JsonElement> jsons) {
+    protected RecordLoadable<FaucetFluid> prepareLoader(Map<Identifier,JsonElement> jsons) {
       JsonElement json = jsons.get(defaultName);
       defaultInstance = EMPTY;
       if (json == null) {

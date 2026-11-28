@@ -11,7 +11,6 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.material.Fluid;
-import net.neoforged.neoforge.fluids.capability.IFluidHandlerItem;
 import slimeknights.mantle.Mantle;
 
 /** List of all tags used directly by mantle */
@@ -50,9 +49,9 @@ public class MantleTags {
     public static final TagKey<Item> POTION_BUCKETS = common("potions/bucket");
     /** Items in this tag remain on the player after death */
     public static final TagKey<Item> SOULBOUND = tag("soulbound");
-    /** Items in this tag will have a fluid transfer recipe generated using {@link IFluidHandlerItem} to fill it. */
+    /** Items in this tag will have a fluid transfer recipe generated using the item fluid handler capability to fill it. */
     public static final TagKey<Item> EMPTY_FLUID_CONTAINERS = tag("fluid_containers/empty");
-    /** Items in this tag will have a fluid transfer recipe generated using {@link IFluidHandlerItem} to empty it. */
+    /** Items in this tag will have a fluid transfer recipe generated using the item fluid handler capability to empty it. */
     public static final TagKey<Item> FILLED_FLUID_CONTAINERS = tag("fluid_containers/filled");
 
     /** Adds a common domain tag */

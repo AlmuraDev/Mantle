@@ -5,24 +5,35 @@ package slimeknights.mantle.client.book.structure.level;
 import lombok.Getter;
 import lombok.experimental.Accessors;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.particles.ExplosionParticleInfo;
+import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.util.profiling.InactiveProfiler;
+import net.minecraft.util.random.WeightedList;
 import net.minecraft.world.TickRateManager;
+import net.minecraft.world.attribute.EnvironmentAttributeSystem;
+import net.minecraft.world.clock.ClockManager;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.flag.FeatureFlagSet;
-import net.minecraft.world.item.alchemy.PotionBrewing;
-import net.minecraft.world.item.crafting.RecipeManager;
+import net.minecraft.world.item.crafting.RecipeAccess;
+import net.minecraft.world.level.CardinalLighting;
+import net.minecraft.world.level.ColorResolver;
+import net.minecraft.world.level.ExplosionDamageCalculator;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.border.WorldBorder;
 import net.minecraft.world.level.dimension.BuiltinDimensionTypes;
 import net.minecraft.world.level.entity.LevelEntityGetter;
 import net.minecraft.world.level.gameevent.GameEvent;
@@ -31,10 +42,13 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.saveddata.maps.MapId;
 import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
+import net.minecraft.world.level.storage.LevelData;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.scores.Scoreboard;
 import net.minecraft.world.ticks.BlackholeTickAccess;
 import net.minecraft.world.ticks.LevelTickAccess;
+import net.neoforged.neoforge.entity.PartEntity;
+import net.neoforged.neoforge.model.data.ModelData;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -45,36 +59,66 @@ import java.util.Objects;
 import java.util.function.Predicate;
 
 /**
- * World implementation for the book structures
+ * World implementation for the book structures.
+ * Also acts as a {@link BlockAndTintGetter} so the blocks can be passed directly to the block model renderer.
  */
 @SuppressWarnings("UnstableApiUsage")
-public class TemplateLevel extends Level {
+public class TemplateLevel extends Level implements BlockAndTintGetter {
   private final Map<MapId, MapItemSavedData> maps = new HashMap<>();
   @Getter
   private final Scoreboard scoreboard = new Scoreboard();
-  @Getter
-  private final RecipeManager recipeManager;
   @Getter @Accessors(fluent = true)
   private final TickRateManager tickRateManager = new TickRateManager();
   @Getter
   private final TemplateChunkSource chunkSource;
-  @Getter @Accessors(fluent = true)
-  private final PotionBrewing potionBrewing;
+  @Getter
+  private final WorldBorder worldBorder = new WorldBorder();
+  private final EnvironmentAttributeSystem environmentAttributes = EnvironmentAttributeSystem.builder().build();
+  private final Holder<Biome> plains;
 
   public TemplateLevel(List<StructureBlockInfo> blocks, Predicate<BlockPos> shouldShow) {
     super(
-      FakeLevelData.INSTANCE, Level.OVERWORLD, Objects.requireNonNull(Minecraft.getInstance().level).registryAccess(),
-      Objects.requireNonNull(Minecraft.getInstance().level).registryAccess().registryOrThrow(Registries.DIMENSION_TYPE).getHolderOrThrow(BuiltinDimensionTypes.OVERWORLD),
-      () -> InactiveProfiler.INSTANCE, true, false, 0, 0
+      FakeLevelData.INSTANCE, Level.OVERWORLD, getClientLevel().registryAccess(),
+      getClientLevel().registryAccess().lookupOrThrow(Registries.DIMENSION_TYPE).getOrThrow(BuiltinDimensionTypes.OVERWORLD),
+      true, false, 0, 0
     );
-    this.recipeManager = new RecipeManager(this.registryAccess());
-    this.potionBrewing = new PotionBrewing.Builder(FeatureFlagSet.of()).build();
+    this.plains = getPlains(this.registryAccess());
     this.chunkSource = new TemplateChunkSource(blocks, this, shouldShow);
+  }
+
+  /** Gets the client level, which must exist to show a structure */
+  private static ClientLevel getClientLevel() {
+    return Objects.requireNonNull(Minecraft.getInstance().level);
+  }
+
+  /** Gets the plains biome, used for all template positions */
+  static Holder<Biome> getPlains(RegistryAccess registryAccess) {
+    return registryAccess.lookupOrThrow(Registries.BIOME).getOrThrow(Biomes.PLAINS);
   }
 
   @Override
   public FeatureFlagSet enabledFeatures() {
     return FeatureFlagSet.of();
+  }
+
+  @Override
+  public RecipeAccess recipeAccess() {
+    return getClientLevel().recipeAccess();
+  }
+
+  @Override
+  public ClockManager clockManager() {
+    return getClientLevel().clockManager();
+  }
+
+  @Override
+  public EnvironmentAttributeSystem environmentAttributes() {
+    return this.environmentAttributes;
+  }
+
+  @Override
+  public int getSeaLevel() {
+    return 63;
   }
 
 
@@ -87,7 +131,7 @@ public class TemplateLevel extends Level {
 
   @Override
   public Holder<Biome> getUncachedNoiseBiome(int x, int y, int z) {
-    return registryAccess().registryOrThrow(Registries.BIOME).getHolderOrThrow(Biomes.PLAINS);
+    return this.plains;
   }
 
   @Override
@@ -97,28 +141,33 @@ public class TemplateLevel extends Level {
   public void destroyBlockProgress(int breakerId, BlockPos pos, int progress) {}
 
   @Override
-  public float getShade(Direction direction, boolean shade) {
-    return 1;
-  }
-
-
-  /* Time */
-
-  @Override
-  public float getDayTimeFraction() {
-    return 0;
+  public CardinalLighting cardinalLighting() {
+    return CardinalLighting.DEFAULT;
   }
 
   @Override
-  public void setDayTimeFraction(float v) {}
-
-  @Override
-  public float getDayTimePerTick() {
-    return 0;
+  public int getBlockTint(BlockPos pos, ColorResolver resolver) {
+    return resolver.getColor(this.plains.value(), pos.getX(), pos.getZ());
   }
 
   @Override
-  public void setDayTimePerTick(float v) {}
+  public ModelData getModelData(BlockPos pos) {
+    BlockEntity blockEntity = this.getBlockEntity(pos);
+    return blockEntity != null ? blockEntity.getModelData() : ModelData.EMPTY;
+  }
+
+
+  /* Spawn */
+
+  @Override
+  public void setRespawnData(LevelData.RespawnData respawnData) {
+    FakeLevelData.INSTANCE.setSpawn(respawnData);
+  }
+
+  @Override
+  public LevelData.RespawnData getRespawnData() {
+    return FakeLevelData.INSTANCE.getRespawnData();
+  }
 
 
   /* Ticks */
@@ -150,6 +199,11 @@ public class TemplateLevel extends Level {
   }
 
   @Override
+  public List<PartEntity<?>> dragonParts() {
+    return List.of();
+  }
+
+  @Override
   protected LevelEntityGetter<Entity> getEntities() {
     return FakeEntityGetter.INSTANCE;
   }
@@ -163,30 +217,24 @@ public class TemplateLevel extends Level {
     return this.maps.get(mapId);
   }
 
-  @Override
-  public void setMapData(MapId mapId, MapItemSavedData mapDataIn) {
-    this.maps.put(mapId, mapDataIn);
-  }
-
-  @Override
-  public MapId getFreeMapId() {
-    return new MapId(this.maps.size());
-  }
-
 
   /* Sounds */
 
   @Override
-  public void playSeededSound(@Nullable Player pPlayer, double pX, double pY, double pZ, Holder<SoundEvent> pSound, SoundSource pSource, float pVolume, float pPitch, long pSeed) {}
+  public void playSeededSound(@Nullable Entity except, double x, double y, double z, Holder<SoundEvent> sound, SoundSource source, float volume, float pitch, long seed) {}
 
   @Override
-  public void playSeededSound(@Nullable Player pPlayer, Entity pEntity, Holder<SoundEvent> pSound, SoundSource pCategory, float pVolume, float pPitch, long pSeed) {}
+  public void playSeededSound(@Nullable Entity except, Entity sourceEntity, Holder<SoundEvent> sound, SoundSource source, float volume, float pitch, long seed) {}
 
 
   /* Events */
 
   @Override
-  public void levelEvent(@Nullable Player player, int type, BlockPos pos, int data) {}
+  public void explode(@Nullable Entity source, @Nullable DamageSource damageSource, @Nullable ExplosionDamageCalculator damageCalculator, double x, double y, double z, float r, boolean fire, Level.ExplosionInteraction interactionType,
+                      ParticleOptions smallExplosionParticles, ParticleOptions largeExplosionParticles, WeightedList<ExplosionParticleInfo> blockParticles, Holder<SoundEvent> explosionSound) {}
+
+  @Override
+  public void levelEvent(@Nullable Entity source, int type, BlockPos pos, int data) {}
 
   @Override
   public void gameEvent(Holder<GameEvent> event, Vec3 position, Context context) {}

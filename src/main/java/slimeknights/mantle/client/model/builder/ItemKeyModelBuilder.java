@@ -3,31 +3,44 @@ package slimeknights.mantle.client.model.builder;
 import com.google.gson.JsonObject;
 import lombok.Setter;
 import lombok.experimental.Accessors;
-import net.minecraft.resources.ResourceLocation;
-import net.neoforged.neoforge.client.model.generators.CustomLoaderBuilder;
-import net.neoforged.neoforge.client.model.generators.ModelBuilder;
-import net.neoforged.neoforge.common.data.ExistingFileHelper;
+import net.minecraft.resources.Identifier;
+import net.neoforged.neoforge.client.model.generators.template.CustomLoaderBuilder;
 import slimeknights.mantle.client.model.ItemKey;
 import slimeknights.mantle.client.model.ItemKeyModel;
 
-/** Loader for {@link ItemKeyModel} */
+import javax.annotation.Nullable;
+
+/**
+ * Builder for {@link ItemKeyModel}.
+ * Note the client item must use the {@code mantle:item_key} item model type to switch textures, see {@link ItemKeyModel.ItemUnbaked}.
+ */
 @SuppressWarnings("unused")  // API
 @Setter
 @Accessors(fluent = true)
-public class ItemKeyModelBuilder<T extends ModelBuilder<T>> extends CustomLoaderBuilder<T> {
+public class ItemKeyModelBuilder extends CustomLoaderBuilder {
+  @Nullable
   private ItemKey key = null;
-  private ResourceLocation extraTexturesKey = null;
-  public ItemKeyModelBuilder(T parent, ExistingFileHelper existingFileHelper) {
-    super(ItemKeyModel.ID, parent, existingFileHelper, false);
+  @Nullable
+  private Identifier extraTexturesKey = null;
+  public ItemKeyModelBuilder() {
+    super(ItemKeyModel.ID, false);
+  }
+
+  @Override
+  protected CustomLoaderBuilder copyInternal() {
+    ItemKeyModelBuilder builder = new ItemKeyModelBuilder();
+    builder.key = this.key;
+    builder.extraTexturesKey = this.extraTexturesKey;
+    return builder;
   }
 
   @Override
   public JsonObject toJson(JsonObject json) {
     if (key == null) {
-      throw new IllegalStateException("Must set key to use NBTKeyModel");
+      throw new IllegalStateException("Must set key to use ItemKeyModel");
     }
     json = super.toJson(json);
-    json.add("key", ItemKey.LOADER.serialize(key));
+    json.add("item_key", ItemKey.LOADER.serialize(key));
     if (extraTexturesKey != null) {
       json.addProperty("extra_textures_key", extraTexturesKey.toString());
     }
