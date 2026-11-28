@@ -1,7 +1,7 @@
 modLoader="javafml"
 loaderVersion="${loader_range}"
 issueTrackerURL="https://github.com/SlimeKnights/Mantle/issues"
-logoFile="Mantle.png"
+bannerFile="Mantle.png"
 license="MIT"
 
 [[mods]]
