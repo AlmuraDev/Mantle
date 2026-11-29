@@ -33,6 +33,8 @@ import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.client.ClientHooks;
 import net.neoforged.neoforge.client.event.AddClientReloadListenersEvent;
 import net.neoforged.neoforge.client.event.ModelEvent;
+import net.neoforged.neoforge.client.event.RegisterBlockStateModels;
+import net.neoforged.neoforge.client.event.RegisterItemModelsEvent;
 import net.neoforged.neoforge.client.event.RegisterPictureInPictureRenderersEvent;
 import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
 import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent;
@@ -134,6 +136,21 @@ public class ClientEvents {
     event.register(ItemKeyModel.ID, ItemKeyModel.LOADER);
     event.register(RetexturedModel.ID, RetexturedModel.LOADER);
     event.register(FluidContainerModel.ID, FluidContainerModel.LOADER);
+  }
+
+  /** Registers the dynamic block state model types, used by block state JSON in place of a plain model reference */
+  @SubscribeEvent
+  static void registerBlockStateModels(RegisterBlockStateModels event) {
+    event.registerModel(RetexturedModel.ID, RetexturedModel.BlockStateUnbaked.MAP_CODEC);
+    event.registerModel(ConnectedModel.ID, ConnectedModel.BlockStateUnbaked.MAP_CODEC);
+  }
+
+  /** Registers the dynamic client item model types, used by client item JSON */
+  @SubscribeEvent
+  static void registerItemModels(RegisterItemModelsEvent event) {
+    event.register(RetexturedModel.ID, RetexturedModel.ItemUnbaked.MAP_CODEC);
+    event.register(FluidContainerModel.ID, FluidContainerModel.ItemUnbaked.MAP_CODEC);
+    event.register(ItemKeyModel.ID, ItemKeyModel.ItemUnbaked.MAP_CODEC);
   }
 
   @SubscribeEvent

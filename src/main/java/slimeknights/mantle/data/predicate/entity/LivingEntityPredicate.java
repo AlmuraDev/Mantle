@@ -39,6 +39,10 @@ public interface LivingEntityPredicate extends IJsonPredicate<LivingEntity> {
   LivingEntityPredicate BLOCKING = simple(LivingEntity::isBlocking);
   /** Entities actively flying with an elytra */
   LivingEntityPredicate ELYTRA_FLYING = simple(LivingEntity::isFallFlying);
+  /** Entities immune to fire, living version of {@link EntityPredicate#FIRE_IMMUNE} for living entity contexts */
+  LivingEntityPredicate FIRE_IMMUNE = simple(LivingEntity::fireImmune);
+  /** Entities that can freeze, living version of {@link EntityPredicate#CAN_FREEZE} for living entity contexts */
+  LivingEntityPredicate CAN_FREEZE = simple(LivingEntity::canFreeze);
 
 
   /** Creates a new predicate singleton */

@@ -27,7 +27,7 @@ public record ConditionalLoadable<T extends IHaveLoader>(GenericLoaderRegistry<T
     IContext conditionContext = context.getOrDefault(ContextKey.CONDITION_CONTEXT, IContext.TAGS_INVALID);
     // if the condition matches, use the true value
     if (JsonHelper.processConditions(json, "conditions", conditionContext)) {
-      return registry.getIfPresent(json, "if_true");
+      return registry.getIfPresent(json, "if_true", context);
     }
     // loader can define a default instance for false if they have one. Otherwise false is required.
     if (defaultIfFalse != null) {
