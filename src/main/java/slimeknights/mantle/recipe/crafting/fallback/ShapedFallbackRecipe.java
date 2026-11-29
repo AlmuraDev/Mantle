@@ -53,7 +53,12 @@ public class ShapedFallbackRecipe extends ShapedRecipe implements FallbackCrafti
 
   /** Creates a recipe from the passed parameters */
   public ShapedFallbackRecipe(String group, CraftingBookCategory category, ShapedRecipePattern pattern, ItemStack result, boolean showNotification, List<Identifier> alternatives) {
-    this(new Recipe.CommonInfo(showNotification), new CraftingBookInfo(category, group), pattern, ItemStackTemplate.fromNonEmptyStack(result), alternatives);
+    this(group, category, pattern, ItemStackTemplate.fromNonEmptyStack(result), showNotification, alternatives);
+  }
+
+  /** Creates a recipe from the passed parameters */
+  public ShapedFallbackRecipe(String group, CraftingBookCategory category, ShapedRecipePattern pattern, ItemStackTemplate result, boolean showNotification, List<Identifier> alternatives) {
+    this(new Recipe.CommonInfo(showNotification), new CraftingBookInfo(category, group), pattern, result, alternatives);
   }
 
   @Override

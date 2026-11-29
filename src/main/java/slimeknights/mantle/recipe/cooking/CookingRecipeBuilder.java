@@ -167,7 +167,7 @@ public class CookingRecipeBuilder<T extends CookingRecipeBuilder<T>> extends Abs
 
   @Override
   public void save(RecipeOutput output) {
-    save(output, Loadables.ITEM.getKey(result.get().getItem()));
+    save(output, Loadables.ITEM.getKey(result.getItem()));
   }
 
   @Override
@@ -202,7 +202,7 @@ public class CookingRecipeBuilder<T extends CookingRecipeBuilder<T>> extends Abs
     public Recipe<?> create(String group, CookingBookCategory category, Ingredient ingredient, ItemOutput result, float experience, int cookTime, boolean forceItemOutput) {
       // use vanilla constructor if possible
       if (!forceItemOutput && result.getValueOrTag().left().isPresent()) {
-        return vanillaConstructor.create(new Recipe.CommonInfo(true), new AbstractCookingRecipe.CookingBookInfo(category, group), ingredient, ItemStackTemplate.fromNonEmptyStack(result.get()), experience, getTime(cookTime));
+        return vanillaConstructor.create(new Recipe.CommonInfo(true), new AbstractCookingRecipe.CookingBookInfo(category, group), ingredient, new ItemStackTemplate(result.getItem(), result.getCount(), result.getComponents()), experience, getTime(cookTime));
       } else {
         // use mantle if required
         return mantleConstructor.apply(group, category, ingredient, result, experience, getTime(cookTime));

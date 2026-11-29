@@ -3,6 +3,7 @@ package slimeknights.mantle.recipe.crafting.retextured;
 import net.minecraft.data.recipes.RecipeOutput;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.level.ItemLike;
 import slimeknights.mantle.recipe.crafting.ShapedExtensionBuilder;
 import slimeknights.mantle.recipe.crafting.retextured.ShapedRetexturedRecipe.Pattern;
@@ -13,18 +14,23 @@ public class ShapedRetexturedRecipeBuilder extends ShapedExtensionBuilder<Shaped
   private char textureKey = '\0';
   private boolean matchAll = false;
 
-  protected ShapedRetexturedRecipeBuilder(ItemStack result) {
+  protected ShapedRetexturedRecipeBuilder(ItemStackTemplate result) {
     super(result);
+  }
+
+  /** Creates a builder for the given result template. Safe to use before item components are bound, such as in datagen. */
+  public static ShapedRetexturedRecipeBuilder shaped(ItemStackTemplate result) {
+    return new ShapedRetexturedRecipeBuilder(result);
   }
 
   /** Creates a builder for the given stack */
   public static ShapedRetexturedRecipeBuilder shaped(ItemStack result) {
-    return new ShapedRetexturedRecipeBuilder(result);
+    return shaped(ItemStackTemplate.fromNonEmptyStack(result));
   }
 
   /** Creates a builder for the given item and count */
   public static ShapedRetexturedRecipeBuilder shaped(ItemLike result, int count) {
-    return shaped(new ItemStack(result, count));
+    return shaped(new ItemStackTemplate(result.asItem(), count));
   }
 
   /** Creates a builder for the given item */

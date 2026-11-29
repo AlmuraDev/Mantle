@@ -52,7 +52,11 @@ public class ShapelessFallbackRecipe extends ShapelessRecipe implements Fallback
   }
 
   public ShapelessFallbackRecipe(String group, CraftingBookCategory category, ItemStack result, List<Ingredient> ingredients, List<Identifier> alternatives) {
-    this(new Recipe.CommonInfo(true), new CraftingBookInfo(category, group), ItemStackTemplate.fromNonEmptyStack(result), ingredients, alternatives);
+    this(group, category, ItemStackTemplate.fromNonEmptyStack(result), ingredients, alternatives);
+  }
+
+  public ShapelessFallbackRecipe(String group, CraftingBookCategory category, ItemStackTemplate result, List<Ingredient> ingredients, List<Identifier> alternatives) {
+    this(new Recipe.CommonInfo(true), new CraftingBookInfo(category, group), result, ingredients, alternatives);
   }
 
   @Override

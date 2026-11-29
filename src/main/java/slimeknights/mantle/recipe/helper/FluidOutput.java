@@ -59,7 +59,21 @@ public abstract sealed class FluidOutput extends StackOutput<Fluid,FluidStack> {
    * @return  Output
    */
   public static FluidOutput fromFluid(Fluid fluid, int amount) {
-    return fromStack(new FluidStack(fluid, amount));
+    return fromFluid(fluid, amount, DataComponentPatch.EMPTY);
+  }
+
+  /**
+   * Creates a new output for the given fluid. The stack is created lazily, so this is safe to call before components are bound (e.g. in datagen).
+   * @param fluid       Fluid
+   * @param amount      Fluid size
+   * @param components  Stack components
+   * @return  Output
+   */
+  public static FluidOutput fromFluid(Fluid fluid, int amount, DataComponentPatch components) {
+    if (amount <= 0 || fluid == Fluids.EMPTY) {
+      return EMPTY;
+    }
+    return new OfFluid(fluid, amount, components);
   }
 
   /**
@@ -102,6 +116,11 @@ public abstract sealed class FluidOutput extends StackOutput<Fluid,FluidStack> {
   /** {@return the size of the output} Does not resolve the stack. */
   public abstract int getAmount();
 
+  /** {@return the output fluid} Only resolves the stack if this output is a tag. */
+  public Fluid getFluid() {
+    return getValueOrTag().left().orElseGet(() -> get().getFluid());
+  }
+
   @Override
   public boolean isEmpty() {
     return getAmount() <= 0;
@@ -131,6 +150,30 @@ public abstract sealed class FluidOutput extends StackOutput<Fluid,FluidStack> {
     @Override
     public DataComponentPatch getComponents() {
       return stack.getComponentsPatch();
+    }
+  }
+
+  /** Class for an output of a fluid that creates its stack on first use, as stacks cannot be created before components are bound */
+  @RequiredArgsConstructor
+  private static final class OfFluid extends FluidOutput {
+    private final Fluid fluid;
+    @Getter
+    private final int amount;
+    @Getter
+    private final DataComponentPatch components;
+    private FluidStack stack = null;
+
+    @Override
+    public Either<Fluid, TagKey<Fluid>> getValueOrTag() {
+      return Either.left(fluid);
+    }
+
+    @Override
+    public FluidStack get() {
+      if (stack == null) {
+        stack = DataComponentHelper.makeStack(fluid, amount, components);
+      }
+      return stack;
     }
   }
 
@@ -179,7 +222,7 @@ public abstract sealed class FluidOutput extends StackOutput<Fluid,FluidStack> {
       return EMPTY;
     }
     return fluidOrTag.map(
-      fluid -> fromStack(DataComponentHelper.makeStack(fluid, count, components)),
+      fluid -> fromFluid(fluid, count, components),
       tag -> fromTag(tag, count, components)
     );
   }

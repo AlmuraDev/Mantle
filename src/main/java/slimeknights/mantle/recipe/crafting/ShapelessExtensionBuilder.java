@@ -4,7 +4,7 @@ import lombok.experimental.Accessors;
 import net.minecraft.core.NonNullList;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.level.ItemLike;
 import slimeknights.mantle.recipe.ingredient.IngredientHelper;
@@ -15,7 +15,7 @@ import slimeknights.mantle.recipe.ingredient.IngredientHelper;
 public abstract class ShapelessExtensionBuilder<T extends ShapelessExtensionBuilder<T>> extends CraftingExtensionBuilder<T> {
   protected final NonNullList<Ingredient> ingredients = NonNullList.create();
 
-  protected ShapelessExtensionBuilder(ItemStack result) {
+  protected ShapelessExtensionBuilder(ItemStackTemplate result) {
     super(result);
   }
 

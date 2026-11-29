@@ -57,7 +57,12 @@ public class ShapedRetexturedRecipe extends ShapedRecipe {
 
   /** Creates a new recipe using the passed parameters */
   protected ShapedRetexturedRecipe(String group, CraftingBookCategory category, Pattern pattern, ItemStack result, boolean showNotification, boolean matchAll) {
-    this(new Recipe.CommonInfo(showNotification), new CraftingBookInfo(category, group), pattern, ItemStackTemplate.fromNonEmptyStack(result), matchAll);
+    this(group, category, pattern, ItemStackTemplate.fromNonEmptyStack(result), showNotification, matchAll);
+  }
+
+  /** Creates a new recipe using the passed parameters */
+  protected ShapedRetexturedRecipe(String group, CraftingBookCategory category, Pattern pattern, ItemStackTemplate result, boolean showNotification, boolean matchAll) {
+    this(new Recipe.CommonInfo(showNotification), new CraftingBookInfo(category, group), pattern, result, matchAll);
   }
 
   /** Gets the texture ingredient for the recipe */

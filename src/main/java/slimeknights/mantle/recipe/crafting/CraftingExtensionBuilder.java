@@ -8,7 +8,7 @@ import net.minecraft.data.recipes.RecipeCategory;
 import net.minecraft.data.recipes.RecipeOutput;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.item.crafting.CraftingBookCategory;
 import net.minecraft.world.item.crafting.Recipe;
 import slimeknights.mantle.data.loadable.Loadables;
@@ -19,12 +19,12 @@ import slimeknights.mantle.recipe.data.AbstractRecipeBuilder;
 @Accessors(fluent = true)
 @RequiredArgsConstructor(access = AccessLevel.PROTECTED)
 public abstract class CraftingExtensionBuilder<T extends CraftingExtensionBuilder<T>> extends AbstractRecipeBuilder<T> implements RecipeBuilder {
-  protected final ItemStack result;
+  protected final ItemStackTemplate result;
   protected RecipeCategory category = RecipeCategory.MISC;
 
   /** Gets the result item */
   public Item getResult() {
-    return result.getItem();
+    return result.item().value();
   }
 
   @Override

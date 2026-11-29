@@ -4,7 +4,7 @@ import lombok.experimental.Accessors;
 import net.minecraft.data.recipes.RecipeCategory;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.ShapedRecipePattern;
 import net.minecraft.world.level.ItemLike;
@@ -24,7 +24,7 @@ public abstract class ShapedExtensionBuilder<T extends ShapedExtensionBuilder<T>
   protected final List<String> rows = new ArrayList<>();
   protected final Map<Character, Ingredient> key = new LinkedHashMap<>();
 
-  protected ShapedExtensionBuilder(ItemStack result) {
+  protected ShapedExtensionBuilder(ItemStackTemplate result) {
     super(result);
   }
 

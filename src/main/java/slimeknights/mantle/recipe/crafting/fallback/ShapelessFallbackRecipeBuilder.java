@@ -3,6 +3,7 @@ package slimeknights.mantle.recipe.crafting.fallback;
 import net.minecraft.data.recipes.RecipeOutput;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.level.ItemLike;
 import slimeknights.mantle.recipe.crafting.ShapelessExtensionBuilder;
 
@@ -18,18 +19,23 @@ import java.util.List;
 public class ShapelessFallbackRecipeBuilder extends ShapelessExtensionBuilder<ShapelessFallbackRecipeBuilder> {
   private final List<Identifier> alternatives = new ArrayList<>();
 
-  protected ShapelessFallbackRecipeBuilder(ItemStack result) {
+  protected ShapelessFallbackRecipeBuilder(ItemStackTemplate result) {
     super(result);
+  }
+
+  /** Creates a builder for the given result template. Safe to use before item components are bound, such as in datagen. */
+  public static ShapelessFallbackRecipeBuilder shapeless(ItemStackTemplate result) {
+    return new ShapelessFallbackRecipeBuilder(result);
   }
 
   /** Creates a builder for the given stack */
   public static ShapelessFallbackRecipeBuilder shapeless(ItemStack result) {
-    return new ShapelessFallbackRecipeBuilder(result);
+    return shapeless(ItemStackTemplate.fromNonEmptyStack(result));
   }
 
   /** Creates a builder for the given item and count */
   public static ShapelessFallbackRecipeBuilder shapeless(ItemLike result, int count) {
-    return shapeless(new ItemStack(result, count));
+    return shapeless(new ItemStackTemplate(result.asItem(), count));
   }
 
   /** Creates a builder for the given item */

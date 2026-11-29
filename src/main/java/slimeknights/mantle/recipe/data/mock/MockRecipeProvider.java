@@ -6,6 +6,7 @@ import net.minecraft.advancements.Advancement;
 import net.minecraft.advancements.AdvancementHolder;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.HolderOwner;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.data.CachedOutput;
 import net.minecraft.data.DataProvider;
@@ -66,6 +67,18 @@ public abstract class MockRecipeProvider implements DataProvider {
   protected CompletableFuture<?> run(CachedOutput cachedOutput, HolderLookup.Provider registries) {
     List<MockRecipe> recipes = new ArrayList<>();
     List<ConditionalAdvancement> advancements = new ArrayList<>();
+    MockRecipe.Serializer serializer = new MockRecipe.Serializer(registries);
+    // holders must be owned by the recipe lookup the serializer encodes with, as the provider may create a new lookup wrapper on each call
+    // delegating lookups check against their parent, so use the innermost lookup as the owner
+    Optional<HolderOwner<Recipe<?>>> recipeOwner = serializer.ops().<Recipe<?>>getter(Registries.RECIPE)
+      .filter(getter -> getter instanceof HolderOwner<?>)
+      .map(getter -> {
+        HolderOwner<Recipe<?>> owner = (HolderOwner<Recipe<?>>) getter;
+        while (owner instanceof HolderLookup.RegistryLookup.Delegate<Recipe<?>> delegate) {
+          owner = delegate.parent();
+        }
+        return owner;
+      });
     MockRecipeConsumer consumer = new MockRecipeConsumer() {
       @Override
       public void accept(MockRecipe mockRecipe) {
@@ -80,13 +93,12 @@ public abstract class MockRecipeProvider implements DataProvider {
       @Override
       public Holder<Recipe<?>> recipeHolder(ResourceKey<Recipe<?>> key) {
         // using the registry lookup as the owner allows the holder to serialize as an ID
-        return registries.lookup(Registries.RECIPE)
-          .<Holder<Recipe<?>>>map(lookup -> Holder.Reference.createStandAlone(lookup, key))
+        return recipeOwner
+          .<Holder<Recipe<?>>>map(owner -> Holder.Reference.createStandAlone(owner, key))
           .orElseGet(() -> MockRecipeConsumer.super.recipeHolder(key));
       }
     };
     buildRecipes(consumer, registries);
-    MockRecipe.Serializer serializer = new MockRecipe.Serializer(registries);
     return GenericDataProvider.allOf(Stream.concat(
       recipes.stream().map(recipe -> DataProvider.saveStable(cachedOutput, recipe.serializeRecipe(serializer), recipePathProvider.json(recipe.id()))),
       advancements.stream().map(advancement -> DataProvider.saveStable(cachedOutput, advancement.serialize(serializer), advancementPathProvider.json(advancement.id)))

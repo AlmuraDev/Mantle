@@ -63,7 +63,22 @@ public abstract sealed class ItemOutput extends StackOutput<Item,ItemStack> {
    * @return  Output
    */
   public static ItemOutput fromItem(ItemLike item, int count) {
-    return fromStack(new ItemStack(item, count));
+    return fromItem(item, count, DataComponentPatch.EMPTY);
+  }
+
+  /**
+   * Creates a new output for the given item. The stack is created lazily, so this is safe to call before item components are bound (e.g. in datagen).
+   * @param item        Item
+   * @param count       Stack count
+   * @param components  Stack components
+   * @return  Output
+   */
+  public static ItemOutput fromItem(ItemLike item, int count, DataComponentPatch components) {
+    Item value = item.asItem();
+    if (count <= 0 || value == Items.AIR) {
+      return EMPTY;
+    }
+    return new OfItem(value, count, components);
   }
 
   /**
@@ -122,6 +137,11 @@ public abstract sealed class ItemOutput extends StackOutput<Item,ItemStack> {
   /** {@return the size of the output} Does not resolve the stack. */
   public abstract int getCount();
 
+  /** {@return the output item} Only resolves the stack if this output is a tag. */
+  public Item getItem() {
+    return getValueOrTag().left().orElseGet(() -> get().getItem());
+  }
+
   @Override
   public boolean isEmpty() {
     return getCount() <= 0;
@@ -151,6 +171,30 @@ public abstract sealed class ItemOutput extends StackOutput<Item,ItemStack> {
     @Override
     public int getCount() {
       return stack.getCount();
+    }
+  }
+
+  /** Class for an output of an item that creates its stack on first use, as stacks cannot be created before components are bound */
+  @RequiredArgsConstructor
+  private static final class OfItem extends ItemOutput {
+    private final Item item;
+    @Getter
+    private final int count;
+    @Getter
+    private final DataComponentPatch components;
+    private ItemStack stack = null;
+
+    @Override
+    public Either<Item, TagKey<Item>> getValueOrTag() {
+      return Either.left(item);
+    }
+
+    @Override
+    public ItemStack get() {
+      if (stack == null) {
+        stack = DataComponentHelper.makeStack(item, count, components);
+      }
+      return stack;
     }
   }
 
@@ -199,7 +243,7 @@ public abstract sealed class ItemOutput extends StackOutput<Item,ItemStack> {
       return EMPTY;
     }
     return itemOrTag.map(
-      item -> fromStack(DataComponentHelper.makeStack(item, count, components)),
+      item -> fromItem(item, count, components),
       tag -> fromTag(tag, count, components)
     );
   }
@@ -220,8 +264,8 @@ public abstract sealed class ItemOutput extends StackOutput<Item,ItemStack> {
   private static final MapCodec<Either<Item,TagKey<Item>>> OPTIONAL_ITEM_OR_TAG = NeoForgeExtraCodecs.xor(BuiltInRegistries.ITEM.byNameCodec().optionalFieldOf("item", Items.AIR), ITEM_TAG_CODEC);
   /** Codec serializing a compact output. */
   private static final Codec<ItemOutput> COMPACT_CODEC = MantleCodecs.NON_AIR_ITEM.flatComapMap(ItemOutput::fromItem,
-    output -> output.getCount() == 1 && output.getComponents().isEmpty() && output instanceof OfStack stack
-      ? DataResult.success(stack.stack.getItem())
+    output -> output.getCount() == 1 && output.getComponents().isEmpty() && output.getValueOrTag().left().isPresent()
+      ? DataResult.success(output.getValueOrTag().left().orElseThrow())
       : DataResult.error(() -> "Cannot serialize ItemOutput with count, components, or tags compactly."));
 
   /** Codec matching a non-empty stack with count. */
@@ -254,9 +298,9 @@ public abstract sealed class ItemOutput extends StackOutput<Item,ItemStack> {
   private static final Streamable<ItemOutput> OPTIONAL_STREAMABLE = new CodecStreamable<>(OPTIONAL_STREAM_CODEC);
 
   /** Compact loadable for item string */
-  private static final StringLoadable<ItemOutput> COMPACT_LOADABLE = Loadables.ITEM.map(ItemOutput::fromItem, output -> output.get().getItem());
+  private static final StringLoadable<ItemOutput> COMPACT_LOADABLE = Loadables.ITEM.map(ItemOutput::fromItem, output -> output.getValueOrTag().left().orElse(Items.AIR));
   /** Predicate for when to serialize compactly */
-  private static final Predicate<ItemOutput> IS_COMPACT = output -> output.getCount() == 1 && output.getComponents().isEmpty() && output instanceof OfStack;
+  private static final Predicate<ItemOutput> IS_COMPACT = output -> output.getCount() == 1 && output.getComponents().isEmpty() && output.getValueOrTag().left().isPresent();
 
   /** Applies the compact and network properties to the loadable */
   private static RecordLoadable<ItemOutput> finishLoadable(RecordLoadable<ItemOutput> loadable, Streamable<ItemOutput> network) {
