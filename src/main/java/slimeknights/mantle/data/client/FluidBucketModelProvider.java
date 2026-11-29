@@ -3,6 +3,7 @@ package slimeknights.mantle.data.client;
 import com.google.gson.JsonObject;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.data.CachedOutput;
+import net.minecraft.data.DataProvider;
 import net.minecraft.data.PackOutput;
 import net.minecraft.data.PackOutput.Target;
 import net.minecraft.resources.ResourceKey;
@@ -18,15 +19,19 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.stream.Stream;
 
-/** Quick and dirty data provider to generate fluid bucket models */
+/** Quick and dirty data provider to generate fluid bucket models, along with the client items that display them */
 @SuppressWarnings("SameParameterValue")
 public class FluidBucketModelProvider extends GenericDataProvider {
   private final String modId;
   private final List<BucketModel> buckets = new ArrayList<>();
+  /** Path provider for client items */
+  private final PackOutput.PathProvider clientItems;
   public FluidBucketModelProvider(PackOutput packOutput, String modId) {
     super(packOutput, Target.RESOURCE_PACK, "models/item");
     this.modId = modId;
+    this.clientItems = packOutput.createPathProvider(Target.RESOURCE_PACK, "items");
   }
 
   /** Record for bucket model data */
@@ -46,6 +51,16 @@ public class FluidBucketModelProvider extends GenericDataProvider {
       } else {
         json.addProperty("fluid", this.fluid.toString());
       }
+      return json;
+    }
+
+    /** Creates the client item JSON for this bucket, using the fluid container item model type */
+    public JsonObject serializeClientItem() {
+      JsonObject model = new JsonObject();
+      model.addProperty("type", FluidContainerModel.ID.toString());
+      model.addProperty("model", bucket.withPrefix("item/").toString());
+      JsonObject json = new JsonObject();
+      json.add("model", model);
       return json;
     }
   }
@@ -93,7 +108,9 @@ public class FluidBucketModelProvider extends GenericDataProvider {
   @Override
   public CompletableFuture<?> run(CachedOutput cache) {
     addBuckets();
-    return allOf(buckets.stream().map(model -> saveJson(cache, model.bucket, model.serialize())));
+    return allOf(buckets.stream().flatMap(model -> Stream.<CompletableFuture<?>>of(
+      saveJson(cache, model.bucket, model.serialize()),
+      DataProvider.saveStable(cache, model.serializeClientItem(), clientItems.json(model.bucket)))));
   }
 
   @Override

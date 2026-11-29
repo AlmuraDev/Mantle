@@ -52,6 +52,8 @@ import slimeknights.mantle.client.book.repository.FileRepository;
 import slimeknights.mantle.client.book.structure.StructureGuiRenderer;
 import slimeknights.mantle.client.model.FallbackModelLoader;
 import slimeknights.mantle.client.model.FluidContainerModel;
+import slimeknights.mantle.client.model.CustomDataItemKey;
+import slimeknights.mantle.client.model.ItemKey;
 import slimeknights.mantle.client.model.ItemKeyModel;
 import slimeknights.mantle.client.model.RetexturedModel;
 import slimeknights.mantle.client.model.TextureColorHelper;
@@ -134,6 +136,7 @@ public class ClientEvents {
 
     // NBT dynamic models - require specific data defined in the block/item to use
     event.register(ItemKeyModel.ID, ItemKeyModel.LOADER);
+    ItemKey.LOADER.register(Mantle.getResource("custom_data"), CustomDataItemKey.LOADER);
     event.register(RetexturedModel.ID, RetexturedModel.LOADER);
     event.register(FluidContainerModel.ID, FluidContainerModel.LOADER);
   }
