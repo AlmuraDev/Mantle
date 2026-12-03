@@ -1,5 +1,6 @@
 package slimeknights.mantle.registration;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EntityType;
@@ -10,20 +11,27 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.attributes.RangedAttribute;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.enchantment.Enchantments;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.common.PercentageAttribute;
+import net.neoforged.neoforge.event.enchanting.EnchantedBlockLootEvent;
 import net.neoforged.neoforge.event.enchanting.EnchantedEntityLootEvent;
 import net.neoforged.neoforge.event.entity.EntityAttributeModificationEvent;
 import net.neoforged.neoforge.event.entity.living.GetEquipmentDropChanceEvent;
 import net.neoforged.neoforge.event.entity.living.LivingExperienceDropEvent;
 import net.neoforged.neoforge.event.entity.living.LivingKnockBackEvent;
 import net.neoforged.neoforge.event.level.BlockDropsEvent;
+import net.neoforged.neoforge.event.level.block.BreakBlockEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import slimeknights.mantle.Mantle;
 import slimeknights.mantle.registration.deferred.AttributeDeferredRegister;
 import slimeknights.mantle.registration.holder.DeferredAttribute;
+
+import java.util.HashMap;
+import java.util.Map;
 
 /** Handles all new attributes added by Mantle */
 @EventBusSubscriber(modid = Mantle.modId)
@@ -123,7 +131,40 @@ public class MantleAttributes {
     return Mth.clamp(current + level, 0, 255);
   }
 
-  // TODO 26.3: FORTUNE_BOOST is not applied to block drops. EnchantedBlockLootEvent no longer exposes the entity breaking the block, only the tool.
+  /**
+   * Players breaking blocks this tick that have a {@link #FORTUNE_BOOST}, by position.
+   * {@link EnchantedBlockLootEvent} no longer exposes the entity breaking the block, so the player is tracked from {@link BreakBlockEvent} and matched by position.
+   * Only accessed from the server thread, cleared at the end of each server tick.
+   */
+  private static final Map<BlockPos, Player> FORTUNE_BREAKERS = new HashMap<>();
+
+  /** Tracks players breaking blocks for {@link #FORTUNE_BOOST}. Lowest priority so canceled breaks are skipped. */
+  @SubscribeEvent(priority = EventPriority.LOWEST)
+  static void trackBlockBreaker(BreakBlockEvent event) {
+    Player player = event.getPlayer();
+    if (!event.getLevel().isClientSide() && player.getAttributeValue(FORTUNE_BOOST) != 0) {
+      FORTUNE_BREAKERS.put(event.getPos().immutable(), player);
+    }
+  }
+
+  /** Clears tracked block breakers */
+  @SubscribeEvent
+  static void clearBlockBreakers(ServerTickEvent.Post event) {
+    if (!FORTUNE_BREAKERS.isEmpty()) {
+      FORTUNE_BREAKERS.clear();
+    }
+  }
+
+  /** Applies {@link #FORTUNE_BOOST} from the player breaking the block to boost fortune. */
+  @SubscribeEvent
+  static void blockEnchantment(EnchantedBlockLootEvent event) {
+    if (!FORTUNE_BREAKERS.isEmpty() && event.getEnchantment().is(Enchantments.FORTUNE)) {
+      Player player = FORTUNE_BREAKERS.get(event.getPos());
+      if (player != null && player.level() == event.getLevel()) {
+        event.setEnchantmentLevel(getEnchantmentLevel(player, FORTUNE_BOOST, event.getEnchantmentLevel()));
+      }
+    }
+  }
 
   /** Applies {@link #LOOTING_BOOST} from the attacker to boost looting. */
   @SubscribeEvent

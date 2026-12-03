@@ -182,9 +182,6 @@ public class ClientEvents {
     textureExtension(event, MantleFluids.rabbitStew);
   }
 
-  // TODO 26.3: the potion bucket color used to be an item color handler. Item colors are now tint sources in the client item definition,
-  // so the potion bucket item definition (assets/mantle/items/potion_bucket.json) needs a "minecraft:potion" tint on the fluid layer.
-
   /** Renders the offhand attack indicator. Based on {@link Hud}'s crosshair and hotbar attack indicators */
   @SubscribeEvent
   static void renderOffhandAttackIndicator(RenderGuiLayerEvent.Post event) {

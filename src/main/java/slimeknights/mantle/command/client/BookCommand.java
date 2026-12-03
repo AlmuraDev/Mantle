@@ -179,9 +179,9 @@ public class BookCommand {
     // html goes in root folder
     Path htmlDir = html ? Paths.get(gameDirectory.toString(), "mantle_book", book.getNamespace(), book.getPath().replace('_', '-')) : null;
     if (bookData != null) {
-      // TODO 26.3: page images used to be rendered into an offscreen render target. GUI rendering now always goes through the GUI renderer
-      // into the main render target at the window GUI scale, so rendering pages to images needs a frame by frame capture of the main target.
-      // Until that is implemented, only the HTML is exported.
+      // Note: page images used to be rendered into an offscreen render target. In 26.3 GUI rendering always goes through the GUI renderer
+      // into the main render target at the window GUI scale, so there is no offscreen GUI rendering to export page images with.
+      // Only the HTML is exported.
       if (htmlDir == null) {
         sendMessage(Component.translatableWithFallback(EXPORT_IMAGES_UNSUPPORTED, "Exporting book images is not supported in this version").withStyle(ChatFormatting.RED));
         return 1;

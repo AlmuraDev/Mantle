@@ -25,8 +25,13 @@ public class MobEffectLiquidBlock extends LiquidBlock {
   @Override
   protected void entityInside(BlockState state, Level level, BlockPos pos, Entity entity, InsideBlockEffectApplier effectApplier, boolean isPrecise) {
     if (entity.getFluidTypeHeight(fluid.getFluidType()) > 0 && entity instanceof LivingEntity living) {
-      living.addEffect(effect.get());
+      applyEffect(living, effect.get());
     }
+  }
+
+  /** Applies the effect to an entity inside the fluid. Override to change how the effect is applied, such as to control which items cure it. */
+  protected void applyEffect(LivingEntity living, MobEffectInstance effect) {
+    living.addEffect(effect);
   }
 
   /**

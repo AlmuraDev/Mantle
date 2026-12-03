@@ -25,7 +25,7 @@ import java.util.Objects;
 public final class FluidTexture {
   /**
    * Fog shapes supported in the JSON. Vanilla removed fog shapes, so this is kept just to keep the JSON format stable.
-   * TODO 26.3: vanilla fog no longer has shapes, so the shape is currently ignored when rendering. Only the fog start and end are used.
+   * Note: vanilla fog no longer has shapes in 26.3, so the shape is loaded for data compatibility but ignored when rendering. Only the fog start and end are used.
    */
   public enum FogShape { SPHERE, CYLINDER }
 
