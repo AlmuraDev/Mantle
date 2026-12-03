@@ -1,5 +1,7 @@
 package slimeknights.mantle.datagen;
 
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.HolderSet;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -102,7 +104,8 @@ public class MantleFluidTransferProvider extends AbstractFluidContainerTransferP
     // we can always fill water bottles, not always fill splash and lingering
     addTransfer(prefix + "fill_water", new FillFluidContainerTransfer(
       container,
-      ItemOutput.fromStack(PotionContents.createItemStack(filled.asItem(), Potions.WATER)),
+      // a stack can not be made before components are bound, so the output carries the potion as a component patch
+      ItemOutput.fromItem(filled, 1, DataComponentPatch.builder().set(DataComponents.POTION_CONTENTS, new PotionContents(Potions.WATER)).build()),
         new SizedFluidIngredient(FluidIngredient.of(IngredientHelper.fluidSet(Tags.Fluids.WATER)), MantleValues.BOTTLE * 2)),
       waterConditions);
   }

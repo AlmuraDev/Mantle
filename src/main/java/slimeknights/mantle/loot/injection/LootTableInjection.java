@@ -38,6 +38,10 @@ public record LootTableInjection(Identifier name, List<LootPoolInjection> pools)
     /** Injects this into the given loot pool */
     public void inject(LootTable table) {
       LootPool pool = table.getPool(name);
+      // Forge named the first pool of every table "main"; NeoForge 26.x only does so for single pool tables, naming multiple pools pool0, pool1, ...
+      if (pool == null && "main".equals(name)) {
+        pool = table.getPool("pool0");
+      }
       if (pool != null) {
         List<LootPoolEntryContainer> entries = new ArrayList<>(pool.entries.size() + this.entries.size());
         entries.addAll(pool.entries);

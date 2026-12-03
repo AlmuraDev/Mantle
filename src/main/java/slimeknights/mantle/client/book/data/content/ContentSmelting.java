@@ -30,6 +30,7 @@ import slimeknights.mantle.util.html.HtmlElement;
 import slimeknights.mantle.util.html.HtmlGroup;
 import slimeknights.mantle.util.html.HtmlSerializable;
 
+import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -39,7 +40,9 @@ import static slimeknights.mantle.client.screen.book.Textures.TEX_SMELTING;
 public class ContentSmelting extends PageContent {
   public static final Identifier ID = Mantle.getResource("smelting");
 
-  private static final NonNullList<ItemStack> FUELS;
+  /** Default fuels, created on first use as item stacks can not be created before item components are bound */
+  @Nullable
+  private static NonNullList<ItemStack> fuels;
 
   public static final int TEX_SIZE = 128;
   public static final ImageData IMG_SMELTING = new ImageData(TEX_SMELTING, 0, 0, 110, 114, TEX_SIZE, TEX_SIZE);
@@ -98,7 +101,7 @@ public class ContentSmelting extends PageContent {
       return this.fuel.getItems();
     }
 
-    return FUELS;
+    return getDefaultFuels();
   }
 
   @Override
@@ -132,35 +135,39 @@ public class ContentSmelting extends PageContent {
     );
   }
 
-  static {
-    FUELS = NonNullList.of(ItemStack.EMPTY,
-      new ItemStack(Blocks.OAK_SLAB),
-      new ItemStack(Blocks.SPRUCE_SLAB),
-      new ItemStack(Blocks.BIRCH_SLAB),
-      new ItemStack(Blocks.JUNGLE_SLAB),
-      new ItemStack(Blocks.ACACIA_SLAB),
-      new ItemStack(Blocks.DARK_OAK_SLAB),
-      new ItemStack(Blocks.OAK_PLANKS),
-      new ItemStack(Blocks.SPRUCE_PLANKS),
-      new ItemStack(Blocks.BIRCH_PLANKS),
-      new ItemStack(Blocks.JUNGLE_PLANKS),
-      new ItemStack(Blocks.ACACIA_PLANKS),
-      new ItemStack(Blocks.DARK_OAK_PLANKS),
-      new ItemStack(Blocks.COAL_BLOCK),
-      new ItemStack(Items.WOODEN_PICKAXE),
-      new ItemStack(Items.WOODEN_SWORD),
-      new ItemStack(Items.WOODEN_HOE),
-      new ItemStack(Items.STICK),
-      new ItemStack(Items.COAL),
-      new ItemStack(Items.LAVA_BUCKET),
-      new ItemStack(Blocks.OAK_SAPLING),
-      new ItemStack(Blocks.SPRUCE_SAPLING),
-      new ItemStack(Blocks.BIRCH_SAPLING),
-      new ItemStack(Blocks.JUNGLE_SAPLING),
-      new ItemStack(Blocks.ACACIA_SAPLING),
-      new ItemStack(Blocks.DARK_OAK_SAPLING),
-      new ItemStack(Items.BLAZE_ROD),
-      new ItemStack(Items.WOODEN_SHOVEL),
-      new ItemStack(Items.WOODEN_AXE));
+  /** Gets the default fuels shown when the page does not set any */
+  private static NonNullList<ItemStack> getDefaultFuels() {
+    if (fuels == null) {
+      fuels = NonNullList.of(ItemStack.EMPTY,
+        new ItemStack(Blocks.OAK_SLAB),
+        new ItemStack(Blocks.SPRUCE_SLAB),
+        new ItemStack(Blocks.BIRCH_SLAB),
+        new ItemStack(Blocks.JUNGLE_SLAB),
+        new ItemStack(Blocks.ACACIA_SLAB),
+        new ItemStack(Blocks.DARK_OAK_SLAB),
+        new ItemStack(Blocks.OAK_PLANKS),
+        new ItemStack(Blocks.SPRUCE_PLANKS),
+        new ItemStack(Blocks.BIRCH_PLANKS),
+        new ItemStack(Blocks.JUNGLE_PLANKS),
+        new ItemStack(Blocks.ACACIA_PLANKS),
+        new ItemStack(Blocks.DARK_OAK_PLANKS),
+        new ItemStack(Blocks.COAL_BLOCK),
+        new ItemStack(Items.WOODEN_PICKAXE),
+        new ItemStack(Items.WOODEN_SWORD),
+        new ItemStack(Items.WOODEN_HOE),
+        new ItemStack(Items.STICK),
+        new ItemStack(Items.COAL),
+        new ItemStack(Items.LAVA_BUCKET),
+        new ItemStack(Blocks.OAK_SAPLING),
+        new ItemStack(Blocks.SPRUCE_SAPLING),
+        new ItemStack(Blocks.BIRCH_SAPLING),
+        new ItemStack(Blocks.JUNGLE_SAPLING),
+        new ItemStack(Blocks.ACACIA_SAPLING),
+        new ItemStack(Blocks.DARK_OAK_SAPLING),
+        new ItemStack(Items.BLAZE_ROD),
+        new ItemStack(Items.WOODEN_SHOVEL),
+        new ItemStack(Items.WOODEN_AXE));
+    }
+    return fuels;
   }
 }

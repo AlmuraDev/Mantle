@@ -134,14 +134,17 @@ neoForge {
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
         }
 
+        // client providers (models, textures, sprite sources), cached so stale files are pruned
         data {
-            data()
-
-            // example of overriding the workingDirectory set in configureEach above, uncomment if you want to use it
-            // gameDirectory = project.file('run-data')
-
-            // Specify the modid for data generation, where to output the resulting resource, and where to look for existing resources.
+            clientData()
             programArguments.addAll '--mod', project.mod_id, '--all', '--output', file('src/generated/resources/').getAbsolutePath(), '--existing', file('src/main/resources/').getAbsolutePath()
+        }
+
+        // server providers (recipes, tags, loot, fluid transfers). Uncached: a cached run deletes every file in the output folder
+        // that is not in its own cache, which would remove the client output. Run through runData, which finishes with this.
+        serverData {
+            serverData()
+            programArguments.addAll '--mod', project.mod_id, '--all', '--output', file('src/generated/resources/').getAbsolutePath(), '--existing', file('src/main/resources/').getAbsolutePath(), '--uncached'
         }
 
         // applies to all the run configs above
@@ -166,6 +169,8 @@ neoForge {
         }
     }
 }
+
+tasks.matching { it.name == 'runData' }.configureEach { finalizedBy 'runServerData' }
 
 configurations {
     runtimeClasspath.extendsFrom localRuntime

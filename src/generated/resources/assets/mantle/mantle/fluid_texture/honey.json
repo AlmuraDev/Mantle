@@ -4,10 +4,7 @@
   "color": "FFFFFFFF",
   "flowing": "mantle:fluid/honey_flowing",
   "fog": {
-    "calculate_color": true,
-    "end": 24.0,
-    "shape": "sphere",
-    "start": -8.0
+    "calculate_color": true
   },
   "still": "mantle:fluid/honey_still"
 }

@@ -1,0 +1,6 @@
+{
+  "model": {
+    "type": "mantle:fluid_container",
+    "model": "mantle:item/beetroot_soup_bucket"
+  }
+}

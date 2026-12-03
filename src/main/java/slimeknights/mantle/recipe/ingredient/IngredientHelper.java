@@ -2,6 +2,7 @@ package slimeknights.mantle.recipe.ingredient;
 
 import net.minecraft.core.HolderSet;
 import net.minecraft.core.Registry;
+import net.minecraft.core.WritableRegistry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
@@ -19,6 +20,7 @@ import slimeknights.mantle.data.codec.LoadableMapCodec;
 import slimeknights.mantle.data.loadable.record.RecordLoadable;
 import slimeknights.mantle.network.codec.StreamableCodec;
 
+import java.util.Optional;
 import java.util.List;
 
 /** Helpers for working with ingredients. Largely bringing back lost but useful behavior from the removed Mantle ingredients. */
@@ -76,9 +78,27 @@ public class IngredientHelper {
     return HolderSet.direct(fluids.stream().map(Fluid::builtInRegistryHolder).toList());
   }
 
-  /** Creates a holder set from the given tag */
+  /**
+   * Creates a holder set from the given tag. The set reflects the tag contents once tags load, so it is safe to store in constants created during mod loading.
+   * <ul>
+   *   <li>Before the registry freezes (mod construction and registration), this is the registry's own tag set, which is bound on every tag reload.</li>
+   *   <li>After that, the registry's bound tag set is used if the tag exists.</li>
+   *   <li>Otherwise (e.g. datagen before tags load), an unbound set that still serializes as the tag. Its contents can not be read.</li>
+   * </ul>
+   */
   @SuppressWarnings("deprecation")
   public static <T> HolderSet<T> tagSet(Registry<T> registry, TagKey<T> tag) {
+    if (registry instanceof WritableRegistry<T> writable) {
+      try {
+        return writable.createRegistrationLookup().getOrThrow(tag);
+      } catch (IllegalStateException e) {
+        // registry is frozen, fall back to the bound tag
+      }
+    }
+    Optional<HolderSet.Named<T>> bound = registry.get(tag);
+    if (bound.isPresent()) {
+      return bound.get();
+    }
     return HolderSet.emptyNamed(registry, tag);
   }
 

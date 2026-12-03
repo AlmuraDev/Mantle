@@ -282,7 +282,8 @@ public abstract sealed class ItemOutput extends StackOutput<Item,ItemStack> {
   public static final Codec<ItemOutput> OPTIONAL_ITEM_CODEC = NeoForgeExtraCodecs.withAlternative(COMPACT_CODEC, RecordCodecBuilder.create(instance -> codecStart(instance, OPTIONAL_ITEM_OR_TAG).apply(instance, ItemOutput::fromCodec)));
 
   /** Stream codec instance syncing a required stack directly */
-  public static final StreamCodec<RegistryFriendlyByteBuf,ItemOutput> REQUIRED_STREAM_CODEC = ItemStack.STREAM_CODEC.map(ItemOutput::fromStack, ItemOutput::get);
+  // tag outputs resolve to an empty stack when the tag is empty, which the non-optional stack codec refuses to sync, so both use the optional codec
+  public static final StreamCodec<RegistryFriendlyByteBuf,ItemOutput> REQUIRED_STREAM_CODEC = ItemStack.OPTIONAL_STREAM_CODEC.map(ItemOutput::fromStack, ItemOutput::get);
   /** Stream codec instance syncing an optional stack directly */
   public static final StreamCodec<RegistryFriendlyByteBuf,ItemOutput> OPTIONAL_STREAM_CODEC = ItemStack.OPTIONAL_STREAM_CODEC.map(ItemOutput::fromStack, ItemOutput::get);
 

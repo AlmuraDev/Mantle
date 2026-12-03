@@ -9,10 +9,8 @@
   "type": "mantle:fill_item",
   "fluid": {
     "amount": 250,
-    "tag": "c:rabbit_stew"
+    "ingredient": "#c:rabbit_stew"
   },
-  "input": {
-    "item": "minecraft:bowl"
-  },
+  "input": "minecraft:bowl",
   "result": "minecraft:rabbit_stew"
 }

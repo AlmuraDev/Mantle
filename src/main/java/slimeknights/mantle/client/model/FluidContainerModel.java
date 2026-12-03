@@ -53,6 +53,7 @@ import net.minecraft.client.resources.model.geometry.UnbakedGeometry;
 import net.minecraft.client.resources.model.sprite.Material;
 import net.minecraft.client.resources.model.sprite.MaterialBaker;
 import net.minecraft.client.resources.model.sprite.TextureSlots;
+import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.GsonHelper;
@@ -83,7 +84,6 @@ import slimeknights.mantle.client.model.util.MantleItemLayerModel;
 import slimeknights.mantle.client.model.util.ModelHelper;
 import slimeknights.mantle.client.model.util.SimpleBlockModel;
 import slimeknights.mantle.data.loadable.Loadables;
-import slimeknights.mantle.util.DataComponentHelper;
 import slimeknights.mantle.util.ItemLayerPixels;
 import slimeknights.mantle.util.JsonHelper;
 
@@ -136,7 +136,8 @@ public record FluidContainerModel(StandardModelParameters parameters, FluidStack
       } else {
         fluid = Loadables.FLUID.convert(fluidElement, "fluid");
       }
-      fluidStack = DataComponentHelper.makeStack(fluid, FluidType.BUCKET_VOLUME, components);
+      // models load before components are bound, so use a direct holder: fluids have no default components, only the patch matters
+      fluidStack = fluid == Fluids.EMPTY ? FluidStack.EMPTY : new FluidStack(Holder.direct(fluid), FluidType.BUCKET_VOLUME, components);
     } else {
       textureOverrides = JsonHelper.getResourceLocation(json, "texture_overrides", null);
     }

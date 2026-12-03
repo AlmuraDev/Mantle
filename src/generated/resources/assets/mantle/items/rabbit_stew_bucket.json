@@ -1,0 +1,6 @@
+{
+  "model": {
+    "type": "mantle:fluid_container",
+    "model": "mantle:item/rabbit_stew_bucket"
+  }
+}

@@ -8,6 +8,8 @@ import net.minecraft.resources.Identifier;
 import slimeknights.mantle.Mantle;
 
 import javax.annotation.Nullable;
+import java.nio.charset.StandardCharsets;
+import java.util.HexFormat;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -112,7 +114,17 @@ public class ModelTextureIteratable implements Iterable<TextureSlots.Data> {
 
   /** Creates a material used to detect references to the given slot */
   private static Material probe(String slot) {
-    return new Material(Mantle.getResource(PROBE_PATH + slot));
+    // slot names may use characters identifiers do not allow (e.g. legBottom), so the name is hex encoded
+    return new Material(Mantle.getResource(PROBE_PATH + HexFormat.of().formatHex(slot.getBytes(StandardCharsets.UTF_8))));
+  }
+
+  /** Reverses the encoding from {@link #probe(String)}, returning an empty string if the path is not a valid probe */
+  private static String decodeProbe(String encoded) {
+    try {
+      return new String(HexFormat.of().parseHex(encoded), StandardCharsets.UTF_8);
+    } catch (IllegalArgumentException e) {
+      return "";
+    }
   }
 
   /**
@@ -144,7 +156,7 @@ public class ModelTextureIteratable implements Iterable<TextureSlots.Data> {
     if (material != null) {
       Identifier sprite = material.sprite();
       if (sprite.getNamespace().equals(Mantle.modId) && sprite.getPath().startsWith(PROBE_PATH)) {
-        return sprite.getPath().substring(PROBE_PATH.length());
+        return decodeProbe(sprite.getPath().substring(PROBE_PATH.length()));
       }
     }
     return "";
